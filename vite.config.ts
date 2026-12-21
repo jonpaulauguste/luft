@@ -1,0 +1,48 @@
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { chessComRelay } from './server/chesscom-relay.ts';
+
+const CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "worker-src 'self'",
+  "connect-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+/** Vite's dev server needs inline scripts, so the policy applies to built pages only. */
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'luft:csp',
+    apply: 'build',
+    transformIndexHtml: () => [
+      {
+        tag: 'meta',
+        attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP },
+        injectTo: 'head-prepend',
+      },
+    ],
+  };
+}
+
+export default defineConfig({
+  base: './',
+  plugins: [svelte(), contentSecurityPolicy(), chessComRelay()],
+  build: { target: 'es2023', assetsInlineLimit: 0 },
+  preview: {
+    headers: {
+      // Browsers ignore frame-ancestors in a meta tag, so it's set here as well.
+      'content-security-policy': `${CSP}; frame-ancestors 'none'`,
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+      'cross-origin-opener-policy': 'same-origin',
+    },
+  },
+  test: { include: ['tests/**/*.test.ts'], environment: 'node' },
+});

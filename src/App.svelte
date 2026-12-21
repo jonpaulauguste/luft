@@ -1,0 +1,107 @@
+<script lang="ts">
+  import { app } from './lib/state/app.svelte';
+  import { router } from './lib/state/router.svelte';
+  import Nav from './lib/ui/Nav.svelte';
+  import Connect from './routes/Connect.svelte';
+  import Coach from './routes/Coach.svelte';
+  import Games from './routes/Games.svelte';
+  import Openings from './routes/Openings.svelte';
+  import Review from './routes/Review.svelte';
+  import Settings from './routes/Settings.svelte';
+  import Train from './routes/Train.svelte';
+
+  void app.start();
+
+  const TITLES = {
+    coach: 'Coach',
+    games: 'Games',
+    review: 'Game review',
+    openings: 'Openings',
+    train: 'Train',
+    settings: 'Settings',
+  };
+  const route = $derived(router.route);
+</script>
+
+<svelte:head>
+  <title>{app.username ? `${TITLES[route.page]} – Luft` : 'Luft'}</title>
+</svelte:head>
+
+{#if app.storageFailed}
+  <main class="alone stack">
+    <h1>Luft can’t store your games</h1>
+    <p>
+      This browser is blocking storage for the page. Leave private browsing or allow site data, then
+      reload.
+    </p>
+  </main>
+{:else if !app.ready}
+  <main class="alone"><p class="soft" role="status">Opening your games…</p></main>
+{:else if !app.username}
+  <main><Connect /></main>
+{:else}
+  <a
+    class="skip"
+    href="#main"
+    onclick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}
+  >
+    Skip to content
+  </a>
+  <div class="frame">
+    <Nav current={route.page === 'review' ? 'games' : route.page} />
+    <main id="main" tabindex="-1">
+      {#if route.page === 'review'}
+        {#key route.id}
+          <Review id={route.id} startPly={route.ply} />
+        {/key}
+      {:else if route.page === 'coach'}
+        <Coach />
+      {:else if route.page === 'games'}
+        <Games />
+      {:else if route.page === 'openings'}
+        <Openings />
+      {:else if route.page === 'train'}
+        <Train />
+      {:else}
+        <Settings />
+      {/if}
+    </main>
+  </div>
+{/if}
+
+<style>
+  .alone {
+    max-width: 36rem;
+    margin: 20vh auto 0;
+    padding: 1.5rem;
+  }
+  .skip {
+    position: absolute;
+    left: -100vw;
+    z-index: 10;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+  }
+  .skip:focus {
+    left: 0;
+  }
+  .frame {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+  .frame main {
+    width: 100%;
+    max-width: 76rem;
+    padding: 2.5rem 3rem 4rem;
+    outline: none;
+  }
+  @media (max-width: 800px) {
+    .frame {
+      display: block;
+    }
+    .frame main {
+      padding: 1.5rem 1rem 6rem;
+    }
+  }
+</style>

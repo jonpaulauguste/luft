@@ -1,0 +1,222 @@
+import { ANALYSIS_VERSION, analyzeGame } from '../analysis/analyze';
+import { reportOn, type GameReport } from '../analysis/insights';
+import { ChessComError, normalizeUsername, type ChessComErrorKind } from '../chesscom/client';
+import { fetchNewer, fetchOlder, PAGE_SIZE } from '../chesscom/sync';
+import type { Card } from '../coach/training';
+import * as db from '../db/db';
+import type { Backup } from '../db/backup';
+import { EnginePool } from '../engine/pool';
+import type { Analysis, Game } from '../types';
+
+export const ERROR_TEXT: Record<ChessComErrorKind, string> = {
+  'invalid-name': 'That isn’t a chess.com username. Use letters, numbers, hyphens or underscores.',
+  'not-found': 'chess.com has no player with that username. Check the spelling.',
+  busy: 'chess.com is limiting requests right now. Wait a minute, then try again.',
+  unreachable: 'Couldn’t reach chess.com. Check your connection, then try again.',
+  unexpected: 'chess.com sent something Luft couldn’t read. Try again later.',
+};
+
+const PAUSE_KEY = 'luft-paused';
+const byNewest = (a: Game, b: Game) => b.endTime - a.endTime;
+
+class App {
+  ready = $state(false);
+  /** Set if the browser refuses to open storage, for example in some private windows. */
+  storageFailed = $state(false);
+  username = $state<string | null>(null);
+  /** Newest first. */
+  games = $state.raw<Game[]>([]);
+  analyses = $state.raw<Map<string, Analysis>>(new Map());
+  reports = $state.raw<Map<string, GameReport>>(new Map());
+  cards = $state.raw<Map<string, Card>>(new Map());
+
+  syncing = $state(false);
+  syncError = $state<string | null>(null);
+  /** True once a request for older games has come back empty. */
+  reachedStart = $state(false);
+
+  paused = $state(localStorage.getItem(PAUSE_KEY) === 'yes');
+  analyzingId = $state<string | null>(null);
+  engineError = $state<string | null>(null);
+
+  waiting = $derived(this.games.filter((game) => !this.reports.has(game.id)).length);
+
+  #pool: EnginePool | null = null;
+  #running = false;
+
+  async start() {
+    try {
+      const saved = await db.loadAll();
+      await this.#adopt(saved);
+    } catch {
+      this.storageFailed = true;
+    }
+    this.ready = true;
+    if (this.username) await this.refresh();
+    void this.#analyzeAll();
+  }
+
+  async #adopt(data: Awaited<ReturnType<typeof db.loadAll>>) {
+    const analyses = new Map(
+      data.analyses.filter((a) => a.version === ANALYSIS_VERSION).map((a) => [a.gameId, a]),
+    );
+    const reports = new Map<string, GameReport>();
+    let sliceStart = performance.now();
+    for (const game of data.games) {
+      const analysis = analyses.get(game.id);
+      const report = analysis && reportOn(game, analysis);
+      if (report) reports.set(game.id, report);
+      // Hand control back to the browser now and then, so a big library can't freeze it.
+      if (performance.now() - sliceStart > 30) {
+        await new Promise((resolve) => setTimeout(resolve));
+        sliceStart = performance.now();
+      }
+    }
+    this.username = data.username;
+    this.games = [...data.games].sort(byNewest);
+    this.analyses = analyses;
+    this.reports = reports;
+    this.cards = new Map(data.cards.map((card) => [card.id, card]));
+    this.reachedStart = false;
+  }
+
+  async connect(input: string) {
+    await this.#sync(async () => {
+      const username = normalizeUsername(input);
+      const games = await fetchOlder(username);
+      await db.saveUsername(username);
+      await this.#add(games);
+      this.username = username;
+      this.reachedStart = games.length < PAGE_SIZE;
+      // Ask the browser not to clear our data when space runs low.
+      void navigator.storage?.persist?.();
+    });
+  }
+
+  async refresh() {
+    await this.#sync(async () => {
+      const newest = this.games[0];
+      const games = newest
+        ? await fetchNewer(this.username!, newest.endTime)
+        : await fetchOlder(this.username!);
+      await this.#add(games);
+    });
+  }
+
+  async loadOlder() {
+    await this.#sync(async () => {
+      const games = await fetchOlder(this.username!, this.games.at(-1)?.endTime);
+      await this.#add(games);
+      this.reachedStart = games.length < PAGE_SIZE;
+    });
+  }
+
+  async #sync(work: () => Promise<void>) {
+    if (this.syncing) return;
+    this.syncing = true;
+    this.syncError = null;
+    try {
+      await work();
+    } catch (error) {
+      this.syncError =
+        error instanceof ChessComError
+          ? ERROR_TEXT[error.kind]
+          : 'Couldn’t save your games. Your browser’s storage may be full or turned off.';
+    } finally {
+      this.syncing = false;
+    }
+    void this.#analyzeAll();
+  }
+
+  async #add(games: Game[]) {
+    const known = new Set(this.games.map((game) => game.id));
+    const fresh = games.filter((game) => !known.has(game.id));
+    if (fresh.length === 0) return;
+    await db.saveGames(fresh);
+    this.games = [...this.games, ...fresh].sort(byNewest);
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    localStorage.setItem(PAUSE_KEY, paused ? 'yes' : 'no');
+    if (paused) this.#stopEngines();
+    else void this.#analyzeAll();
+  }
+
+  retryEngine() {
+    this.engineError = null;
+    void this.#analyzeAll();
+  }
+
+  #stopEngines() {
+    this.#pool?.stop();
+    this.#pool = null;
+  }
+
+  async #analyzeAll() {
+    if (this.#running || this.paused || this.waiting === 0) return;
+    this.#running = true;
+    // Only one tab analyses at a time. Others wait here for their turn.
+    await navigator.locks.request('luft-analysis', async () => {
+      try {
+        for (;;) {
+          const game = this.games.find((candidate) => !this.reports.has(candidate.id));
+          if (!game || this.paused) break;
+          this.analyzingId = game.id;
+          this.#pool ??= new EnginePool();
+          const analysis = await analyzeGame(game, this.#pool);
+          // The account may have been removed while this game was being analysed.
+          if (!this.games.includes(game)) continue;
+          await db.saveAnalysis(analysis);
+          const report = reportOn(game, analysis);
+          if (!report) throw new Error('Analysis does not match its game');
+          this.analyses = new Map(this.analyses).set(game.id, analysis);
+          this.reports = new Map(this.reports).set(game.id, report);
+        }
+      } catch (error) {
+        const stopped = error instanceof DOMException && error.name === 'AbortError';
+        if (!stopped) this.engineError = 'The chess engine stopped working.';
+      } finally {
+        this.analyzingId = null;
+        this.#stopEngines();
+        this.#running = false;
+      }
+    });
+    // Pausing and resuming quickly can end a run that should have carried on.
+    if (!this.engineError) void this.#analyzeAll();
+  }
+
+  async saveCard(card: Card) {
+    this.cards = new Map(this.cards).set(card.id, card);
+    await db.saveCard(card);
+  }
+
+  backup(): Backup | null {
+    if (!this.username) return null;
+    return {
+      app: 'luft',
+      format: 1,
+      username: this.username,
+      games: this.games,
+      analyses: [...this.analyses.values()],
+      cards: [...this.cards.values()],
+    };
+  }
+
+  async restore({ username, games, analyses, cards }: Backup) {
+    await db.replaceAll({ username, games, analyses, cards });
+    await this.#adopt({ username, games, analyses, cards });
+    this.#stopEngines();
+    void this.#analyzeAll();
+  }
+
+  async removeEverything() {
+    const empty = { username: null, games: [], analyses: [], cards: [] };
+    await db.replaceAll(empty);
+    await this.#adopt(empty);
+    this.#stopEngines();
+    this.syncError = null;
+  }
+}
+
+export const app = new App();
