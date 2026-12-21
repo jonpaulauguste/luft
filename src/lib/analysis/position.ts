@@ -3,7 +3,7 @@ import { makeFen, parseFen } from 'chessops/fen';
 import { makeSanAndPlay } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { kingCastlesTo, makeUci, parseUci } from 'chessops/util';
-import type { Color } from '../types';
+import type { Color, Evaluation } from '../types';
 
 /**
  * A legal move in the notation the engine uses. chessops writes castling as the king
@@ -33,9 +33,9 @@ export interface Replay {
   end: 'checkmate' | 'draw' | null;
 }
 
-/** Plays the moves from the starting position. Null if any of them is illegal. */
-export function replay(ucis: string[]): Replay | null {
-  const position = Chess.default();
+/** Plays the moves, from the starting position by default. Null if any of them is illegal. */
+export function replay(ucis: string[], start?: string): Replay | null {
+  const position = start ? positionFrom(start) : Chess.default();
   const fens = [makeFen(position.toSetup())];
   const moves: PlayedMove[] = [];
   for (const uci of ucis) {
@@ -70,4 +70,16 @@ export function moveToSan(fen: string, uci: string | undefined): string | null {
   if (!move) return null;
   const position = positionFrom(fen);
   return position.isLegal(move) ? makeSanAndPlay(position, move) : null;
+}
+
+/** The score of a finished game, which needs no engine. Null while play can go on. */
+export function finalEvaluation(fen: string): Evaluation | null {
+  const position = positionFrom(fen);
+  if (!position.isEnd()) return null;
+  const winner = position.outcome()?.winner;
+  return {
+    score: winner ? { type: 'mate', value: winner === 'white' ? 1 : -1 } : { type: 'cp', value: 0 },
+    line: [],
+    nodes: Number.MAX_SAFE_INTEGER,
+  };
 }

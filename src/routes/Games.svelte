@@ -1,20 +1,16 @@
 <script lang="ts">
-  import { TIME_CLASSES } from '../lib/analysis/insights';
   import { app } from '../lib/state/app.svelte';
-  import type { Game, Result, TimeClass } from '../lib/types';
+  import type { Game, Result } from '../lib/types';
   import { capitalize, count, formatDate, RESULT_TEXT } from '../lib/ui/format';
+  import NoneChosen from '../lib/ui/NoneChosen.svelte';
   import Progress from '../lib/ui/Progress.svelte';
+  import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
 
-  let speed = $state<TimeClass | 'all'>('all');
   let result = $state<Result | 'all'>('all');
   const STEP = 100;
   let limit = $state(STEP);
   const matching = $derived(
-    app.games.filter(
-      (game) =>
-        (speed === 'all' || game.timeClass === speed) &&
-        (result === 'all' || game.result === result),
-    ),
+    app.chosenGames.filter((game) => result === 'all' || game.result === result),
   );
   const shown = $derived(matching.slice(0, limit));
 
@@ -35,62 +31,64 @@
   }
 </script>
 
-<div class="page-head">
-  <h1>Your games</h1>
-  <button class="button" disabled={app.syncing} onclick={() => app.refresh()}>
-    {app.syncing ? 'Checking chess.com…' : 'Check for new games'}
-  </button>
-</div>
-
-{#if app.syncError}<p class="error" role="alert">{app.syncError}</p>{/if}
-<Progress />
-
-{#if app.games.length === 0}
-  <div class="empty stack">
-    <h2>No standard games found for {app.username}</h2>
-    <p>Luft reads finished games with normal chess rules. New ones can take 12 hours to show up.</p>
-  </div>
-{:else}
-  <div class="row filters">
-    <label class="row">
-      Speed
-      <select class="field" bind:value={speed}>
-        <option value="all">All</option>
-        {#each TIME_CLASSES as kind (kind)}<option value={kind}>{capitalize(kind)}</option>{/each}
-      </select>
-    </label>
-    <label class="row">
-      Result
-      <select class="field" bind:value={result}>
-        <option value="all">All</option>
-        <option value="win">Won</option>
-        <option value="loss">Lost</option>
-        <option value="draw">Drew</option>
-      </select>
-    </label>
-    <span class="soft" role="status">{count(matching.length, 'game')}</span>
-  </div>
-  <ul class="games">
-    {#each shown as game (game.id)}
-      <li>
-        <a href="#/games/{game.id}">
-          <span class="result {game.result}">{RESULT_TEXT[game.result]}</span>
-          <span class="who">
-            <strong>{game.opponent}</strong> <span class="soft">({game.opponentRating})</span>
-            <span class="opening soft">{game.opening}, as {capitalize(game.color)}</span>
-          </span>
-          <span class="verdict">{verdict(game)}</span>
-          <span class="soft when">{capitalize(game.timeClass)}, {formatDate(game.endTime)}</span>
-        </a>
-      </li>
-    {/each}
-  </ul>
-  {#if limit < matching.length || !app.reachedStart}
-    <button class="button" disabled={app.syncing} onclick={more}>
-      {app.syncing ? 'Getting games…' : 'Load older games'}
+<header class="page-head">
+  <div class="head-row">
+    <h1>Your games</h1>
+    <button class="button" disabled={app.syncing} onclick={() => app.refresh()}>
+      {app.syncing ? 'Checking chess.com…' : 'Check for new games'}
     </button>
+  </div>
+  <SpeedFilter />
+</header>
+
+<div class="sheet">
+  {#if app.syncError}<p class="error" role="alert">{app.syncError}</p>{/if}
+  <Progress />
+
+  {#if app.games.length === 0}
+    <div class="empty stack">
+      <h2>No standard games found for {app.username}</h2>
+      <p>
+        Luft reads finished games with normal chess rules. New ones can take 12 hours to show up.
+      </p>
+    </div>
+  {:else if app.chosenGames.length === 0}
+    <NoneChosen />
+  {:else}
+    <div class="row filters">
+      <label class="row">
+        Result
+        <select class="field" bind:value={result}>
+          <option value="all">All</option>
+          <option value="win">Won</option>
+          <option value="loss">Lost</option>
+          <option value="draw">Drew</option>
+        </select>
+      </label>
+      <span class="soft" role="status">{count(matching.length, 'game')}</span>
+    </div>
+    <ul class="games">
+      {#each shown as game (game.id)}
+        <li>
+          <a href="#/games/{game.id}">
+            <span class="result {game.result}">{RESULT_TEXT[game.result]}</span>
+            <span class="who">
+              <strong>{game.opponent}</strong> <span class="soft">({game.opponentRating})</span>
+              <span class="opening soft">{game.opening}, as {capitalize(game.color)}</span>
+            </span>
+            <span class="verdict">{verdict(game)}</span>
+            <span class="soft when">{capitalize(game.timeClass)}, {formatDate(game.endTime)}</span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+    {#if limit < matching.length || !app.reachedStart}
+      <button class="button" disabled={app.syncing} onclick={more}>
+        {app.syncing ? 'Getting games…' : 'Load older games'}
+      </button>
+    {/if}
   {/if}
-{/if}
+</div>
 
 <style>
   .filters {
@@ -99,29 +97,38 @@
   }
   .games {
     margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--line);
   }
-  a {
+  .sheet a {
     display: grid;
-    grid-template-columns: 3.5rem minmax(0, 1fr) 13rem 12rem;
+    grid-template-columns: 4.5rem minmax(0, 1fr) 13rem 12rem;
     gap: 1rem;
     align-items: center;
-    padding: 0.75rem 0.5rem;
-    border-top: 1px solid var(--line);
+    padding: 0.7rem;
+    border-radius: 1rem;
     color: inherit;
     text-decoration: none;
   }
-  a:hover {
+  .games li:nth-child(odd) a {
     background: var(--surface);
   }
+  .sheet .games a:hover {
+    background: var(--sunken);
+  }
   .result {
-    font-weight: 700;
+    padding: 0.55rem 0;
+    border-radius: 0.6rem;
+    background: var(--line);
+    font-family: var(--display);
+    font-weight: 600;
+    text-align: center;
   }
   .win {
-    color: var(--good);
+    background: var(--good-fill);
+    color: var(--on-fill);
   }
   .loss {
-    color: var(--blunder);
+    background: var(--blunder-fill);
+    color: #ffffff;
   }
   .opening {
     display: block;
@@ -133,9 +140,12 @@
     text-align: right;
   }
   @media (max-width: 1000px) {
-    a {
-      grid-template-columns: 3.5rem minmax(0, 1fr);
+    .sheet a {
+      grid-template-columns: 4.5rem minmax(0, 1fr);
       gap: 0.15rem 1rem;
+    }
+    .result {
+      grid-row: span 3;
     }
     .verdict,
     .when {

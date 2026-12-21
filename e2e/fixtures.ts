@@ -27,8 +27,9 @@ const month = {
       url: `https://www.chess.com/game/live/${i + 1}`,
       pgn: `[Event "Live Chess"]\n\n${movetext(sans)} *\n`,
       end_time: 1_767_225_600 + i * 3600,
-      time_control: '600',
-      time_class: 'rapid',
+      time_control: i === 0 ? '60' : '600',
+      // The first game is bullet, so tests can filter it out.
+      time_class: i === 0 ? 'bullet' : 'rapid',
       rules: 'chess',
       eco: 'https://www.chess.com/openings/Kings-Pawn-Opening-1...e5',
       white: color === 'white' ? you : them,

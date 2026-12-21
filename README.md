@@ -7,9 +7,13 @@ Enter your chess.com username and Luft will:
 
 - **Coach**: find the mistakes that cost you the most win chance per game, compared with your
   opponents in the same games.
-- **Games**: walk you through each game, with the better move at every mistake.
+- **Games**: walk you through each game, with the better move at every mistake. Play your own moves
+  from any position, with an evaluation bar and the engine's three best lines alongside.
 - **Openings**: show where you leave master play, what masters choose there, and whether it matters.
 - **Train**: turn your mistakes into exercises that come back after longer and longer breaks.
+
+Choose which speeds count (rapid, blitz, bullet, daily) at the top of any page. The choice applies
+everywhere, and the speeds you pick are analyzed first.
 
 There's no account or password. Games and analysis are stored in your browser, and the only thing
 sent anywhere is your username, to chess.com's public API.
@@ -34,7 +38,7 @@ app meanwhile, and closing it loses at most the game in progress.
 | Folder             | What it does                                                            |
 | ------------------ | ----------------------------------------------------------------------- |
 | `src/lib/chesscom` | Reads and checks games from chess.com                                   |
-| `src/lib/engine`   | Runs several Stockfish workers side by side                             |
+| `src/lib/engine`   | Runs Stockfish: several workers for analysis, one for the live bar      |
 | `src/lib/analysis` | Judges moves and finds patterns. Plain functions with no browser needed |
 | `src/lib/book`     | Looks up master moves by position                                       |
 | `src/lib/coach`    | Puts findings into words. `MoveCoach` is where AI could plug in later   |

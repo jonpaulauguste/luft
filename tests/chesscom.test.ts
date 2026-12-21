@@ -133,8 +133,30 @@ describe('syncing', () => {
     );
     serve({ '2026/01': [rawGame('2026-01-03')], '2026/02': many });
     const first = await fetchOlder('sample');
-    expect(first).toHaveLength(100);
-    const rest = await fetchOlder('sample', first.at(-1)!.endTime);
-    expect(rest).toHaveLength(31);
+    expect(first.games).toHaveLength(100);
+    expect(first.reachedStart).toBe(false);
+    const rest = await fetchOlder('sample', first.games.at(-1)!.endTime);
+    expect(rest.games).toHaveLength(31);
+    expect(rest.reachedStart).toBe(true);
+  });
+  it('looks past other speeds until a page of the wanted ones is found', async () => {
+    const many = (month: string, count: number, time_class: string) =>
+      Array.from({ length: count }, (_, i) =>
+        rawGame(month, { end_time: at(month) + i, time_class }),
+      );
+    serve({
+      '2025/12': many('2025-12-02', 60, 'rapid'),
+      '2026/01': many('2026-01-02', 150, 'bullet'),
+      '2026/02': many('2026-02-02', 60, 'rapid'),
+    });
+    const { games, reachedStart } = await fetchOlder(
+      'sample',
+      Infinity,
+      (game) => game.timeClass === 'rapid',
+    );
+    expect(games.filter((game) => game.timeClass === 'rapid')).toHaveLength(100);
+    // The ones in between are kept, so turning bullet on later leaves no gap.
+    expect(games.filter((game) => game.timeClass === 'bullet')).toHaveLength(150);
+    expect(reachedStart).toBe(false);
   });
 });

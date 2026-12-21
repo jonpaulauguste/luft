@@ -1,3 +1,4 @@
+import '@fontsource-variable/fredoka/standard.css';
 import '@fontsource-variable/schibsted-grotesk/wght.css';
 import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';

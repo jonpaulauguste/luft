@@ -29,22 +29,57 @@ function material(board: Board, color: Color): number {
   return total;
 }
 
-/** Material `color` gains along a line, measured at its last quiet moment. */
-export function materialGain(fen: string, line: string[], color: Color): number {
+type Counts = Record<keyof typeof VALUES, number>;
+
+function count(board: Board, color: Color): Counts {
+  return Object.fromEntries(
+    (Object.keys(VALUES) as (keyof Counts)[]).map((role) => [
+      role,
+      board.pieces(color, role).size(),
+    ]),
+  ) as Counts;
+}
+
+export interface Exchange {
+  /** Material gained, in pawns. Negative for a loss. */
+  gain: number;
+  /** Pieces that came off on each side. A promoted pawn's new piece counts as minus one. */
+  lost: Counts;
+  won: Counts;
+}
+
+/** What `color` gains and loses along a line, measured at its last quiet moment. */
+export function exchangeOf(fen: string, line: string[], color: Color): Exchange {
   const position = positionFrom(fen);
-  const start = material(position.board, color);
+  const other = color === 'white' ? 'black' : 'white';
+  const start = position.board.clone();
+  const base = material(start, color);
   let settled = start;
   for (const uci of line.slice(0, LINE_PLIES + 1)) {
     const move = parseUci(uci);
     if (!move || !position.isLegal(move)) break;
     const capture = 'to' in move && position.board.occupied.has(move.to);
     // Before a quiet move, no exchange is in progress, so the count can be trusted.
-    if (!capture) settled = material(position.board, color);
+    if (!capture) settled = position.board.clone();
     position.play(move);
   }
-  const final = material(position.board, color);
-  return Math.abs(settled - start) < Math.abs(final - start) ? settled - start : final - start;
+  const final = position.board;
+  const smaller =
+    Math.abs(material(settled, color) - base) < Math.abs(material(final, color) - base);
+  const end = smaller ? settled : final;
+  const difference = (side: Color) => {
+    const [before, after] = [count(start, side), count(end, side)];
+    for (const role of Object.keys(before) as (keyof Counts)[]) before[role] -= after[role];
+    return before;
+  };
+  return { gain: material(end, color) - base, lost: difference(color), won: difference(other) };
 }
+
+export const materialGain = (fen: string, line: string[], color: Color) =>
+  exchangeOf(fen, line, color).gain;
+
+/** The smallest swing worth telling someone about. */
+export const isMaterialSwing = (pawns: number) => pawns >= MATERIAL_SWING;
 
 export function phaseOf(fen: string, moveNumber: number): Phase {
   const { board } = positionFrom(fen);

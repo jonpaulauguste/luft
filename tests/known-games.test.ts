@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { analyzeGame } from '../src/lib/analysis/analyze';
+import { analyzeGame, DEEP_NODES } from '../src/lib/analysis/analyze';
 import { reportOn } from '../src/lib/analysis/insights';
+import { judgeMoves } from '../src/lib/analysis/judge';
+import { replay } from '../src/lib/analysis/position';
 import { explainMove } from '../src/lib/coach/review';
 import { EnginePool } from '../src/lib/engine/pool';
 import { makeGame, nodeEngine } from './helpers';
@@ -28,6 +30,7 @@ describe('known mistakes', () => {
       fenAfter: report.replay.fens[4]!,
       before: analysis.positions[3]!,
       after: analysis.positions[4]!,
+      yours: true,
     });
     expect(advice.headline).toBe('Ke7 is a blunder');
     expect(advice.detail).toContain('mate in 1, starting with Qxe5#');
@@ -44,6 +47,21 @@ describe('known mistakes', () => {
     const { report } = await examine('e4 e5 Bc4 Nc6 Qh5 Nf6 a3 Nxh5', 'white');
     const missed = report.yours.find((mistake) => mistake.move.san === 'a3');
     expect(missed?.kind).toBe('missed-mate');
+  }, 60_000);
+
+  it('says a queen is lost, and names the winning capture instead', async () => {
+    // Black to move. The queen on b3 is attacked along the third rank by the rook on g3.
+    const fen = '2r3k1/5p2/p2p2p1/3P2Bn/1p6/1q4R1/1bN1QP2/3K3R b - - 1 32';
+    const played = replay(['b2e5'], fen)!;
+    const positions = await Promise.all(played.fens.map((f) => pool.evaluate(f, DEEP_NODES)));
+    const [before, after] = [positions[0]!, positions[1]!];
+    const move = judgeMoves(played.moves, positions)[0]!;
+    const [fenBefore, fenAfter] = [played.fens[0]!, played.fens[1]!];
+    const advice = explainMove({ move, fenBefore, fenAfter, before, after, yours: true });
+    expect(advice.headline).toBe('Be5 is a blunder');
+    expect(advice.detail).toMatch(/^Loses your queen.*, starting with Rxb3\./);
+    expect(advice.detail).toContain('Nxg3');
+    expect(advice.betterLine).toMatch(/^32\.\.\. Nxg3/);
   }, 60_000);
 
   it('finds nothing wrong in a sound opening', async () => {

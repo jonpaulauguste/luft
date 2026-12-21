@@ -103,20 +103,21 @@
   }
   .area {
     fill: var(--accent);
-    opacity: 0.1;
+    opacity: 0.16;
   }
   .curve {
     fill: none;
     stroke: var(--accent);
-    stroke-width: 2;
+    stroke-width: 3;
     stroke-linejoin: round;
   }
   circle {
     fill: currentColor;
-    stroke: var(--bg);
+    stroke: var(--sheet);
     stroke-width: 2;
   }
   .cursor {
     stroke: var(--ink);
+    stroke-width: 2;
   }
 </style>

@@ -28,13 +28,35 @@ export async function fetchNewer(username: string, after: number): Promise<Game[
   return found;
 }
 
-/** Up to one page of games finished before `before`, newest first. */
-export async function fetchOlder(username: string, before = Infinity): Promise<Game[]> {
-  const found: Game[] = [];
+/** Stop here even if few games matched, so one request can't pull in a whole career. */
+const MOST_GAMES = 2_000;
+
+export interface OlderGames {
+  games: Game[];
+  /** True when there is nothing older left to fetch. */
+  reachedStart: boolean;
+}
+
+/**
+ * Games finished before `before`, newest first, until one page of them is `wanted`.
+ * The unwanted ones in between are returned too, so no gaps are left behind.
+ */
+export async function fetchOlder(
+  username: string,
+  before = Infinity,
+  wanted: (game: Game) => boolean = () => true,
+): Promise<OlderGames> {
+  const games: Game[] = [];
+  let matched = 0;
   for (const month of await fetchMonths(username)) {
     if (before !== Infinity && monthIndex(month) > monthIndexOf(before)) continue;
-    found.push(...(await loadMonth(username, month)).filter((game) => game.endTime < before));
-    if (found.length >= PAGE_SIZE) break;
+    for (const game of await loadMonth(username, month)) {
+      if (game.endTime >= before) continue;
+      if (matched >= PAGE_SIZE) return { games, reachedStart: false };
+      games.push(game);
+      if (wanted(game)) matched++;
+    }
+    if (games.length >= MOST_GAMES) return { games, reachedStart: false };
   }
-  return found.slice(0, PAGE_SIZE);
+  return { games, reachedStart: true };
 }
