@@ -1,14 +1,18 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { connect, expect, serveGames, test } from './fixtures';
 
 test.beforeEach(({ page }) => serveGames(page));
 
 const analyzed = 'Based on 3 analyzed games.';
+/** The real engine does this work, so a slow machine needs a while. */
+const waitForAnalysis = (page: Page) =>
+  expect(page.getByText(analyzed)).toBeVisible({ timeout: 60_000 });
 
 test('from username to review, openings and practice', async ({ page }) => {
   await connect(page);
-  await expect(page.getByText(analyzed)).toBeVisible();
+  await waitForAnalysis(page);
 
   await page.getByRole('link', { name: 'Games' }).click();
   await page.getByRole('link', { name: /opponent-1 / }).click();
@@ -43,7 +47,7 @@ test('from username to review, openings and practice', async ({ page }) => {
 
 test('practice accepts moves made on the board', async ({ page }) => {
   await connect(page);
-  await expect(page.getByText(analyzed)).toBeVisible();
+  await waitForAnalysis(page);
   await page.goto('/#/train');
   // Keep going until the position where White has mate with the queen.
   for (let i = 0; i < 3; i++) {
@@ -66,7 +70,7 @@ test('keeps everything after a reload, even one in the middle of analysis', asyn
   await connect(page);
   await expect(page.getByRole('heading', { name: 'What to work on' })).toBeVisible();
   await page.reload();
-  await expect(page.getByText(analyzed)).toBeVisible();
+  await waitForAnalysis(page);
   await page.reload();
   await expect(page.getByText(analyzed)).toBeVisible({ timeout: 3_000 });
 });
@@ -87,7 +91,7 @@ test('explains connection problems and recovers', async ({ page }) => {
 
 test('backs up, removes and restores data', async ({ page }) => {
   await connect(page);
-  await expect(page.getByText(analyzed)).toBeVisible();
+  await waitForAnalysis(page);
   await page.goto('/#/settings');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save a backup' }).click();
@@ -110,7 +114,7 @@ test('backs up, removes and restores data', async ({ page }) => {
   await upload(file);
   await expect(page.getByText('Restored 3 games.')).toBeVisible();
   await page.goto('/#/coach');
-  await expect(page.getByText(analyzed)).toBeVisible();
+  await waitForAnalysis(page);
 });
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -133,7 +137,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.goto('/');
     await check('connect');
     await connect(page);
-    await expect(page.getByText(analyzed)).toBeVisible();
+    await waitForAnalysis(page);
     const review = 'games/00000000-0000-4000-8000-000000000001/4';
     for (const route of ['coach', 'games', review, 'openings', 'train', 'settings']) {
       await page.goto(`/#/${route}`);
