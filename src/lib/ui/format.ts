@@ -29,8 +29,10 @@ export const describeResult = (game: Game) =>
 
 /** "+1.4" when White is better by that many pawns, "M3" for mate in three, minus for Black. */
 export function formatScore({ score: { type, value }, line }: Evaluation): string {
-  const sign = value > 0 ? '+' : value < 0 ? '−' : '';
-  if (type === 'cp') return `${sign}${(Math.abs(value) / 100).toFixed(1)}`;
+  if (type === 'cp') {
+    const pawns = (Math.abs(value) / 100).toFixed(1);
+    return pawns === '0.0' ? pawns : `${value > 0 ? '+' : '−'}${pawns}`;
+  }
   if (line.length === 0) return value > 0 ? '1–0' : '0–1';
   return `${value < 0 ? '−' : ''}M${Math.abs(value)}`;
 }

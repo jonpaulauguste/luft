@@ -17,6 +17,12 @@
   const reports = $derived(app.chosenReports);
   const priorities = $derived(findPriorities(reports));
   const top = $derived(priorities[0]);
+  /** The next costliest mistakes. One can fit several themes, so repeats are dropped. */
+  const more = $derived.by(() => {
+    const shown = new Set(priorities.map((priority) => priority.mistakes[0]!.id));
+    const rest = priorities.flatMap((p) => p.mistakes).filter((m) => !shown.has(m.id));
+    return [...new Set(rest)].sort((a, b) => b.move.loss - a.move.loss).slice(0, 6);
+  });
   const phases = $derived(lossByPhase(reports));
   const scale = $derived(Math.max(1, ...phases.flatMap((p) => [p.yourLoss, p.theirLoss])));
   const change = $derived(trend(reports));
@@ -104,7 +110,7 @@
     {:else}
       {#if priorities.length > 1}
         <section>
-          <h2>Then these</h2>
+          <h2>After that</h2>
           <ol class="others">
             {#each priorities.slice(1) as priority (priority.theme)}
               {const advice = $derived(THEME_ADVICE[priority.theme])}
@@ -124,9 +130,9 @@
         </section>
       {/if}
       <section>
-        <h2>Where it cost you most</h2>
+        <h2>Other costly moves</h2>
         <ul class="examples">
-          {#each priorities.flatMap((p) => p.mistakes.slice(1, 3)) as mistake (mistake.id)}
+          {#each more as mistake (mistake.id)}
             <li>
               <a href="#/games/{mistake.gameId}/{mistake.move.ply + 1}">
                 {moveName(mistake)} against {app.reports.get(mistake.gameId)!.game.opponent}

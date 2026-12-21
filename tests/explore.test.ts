@@ -13,7 +13,8 @@ import { describeLoss } from '../src/lib/coach/review';
 import type { EngineWorker } from '../src/lib/engine/engine';
 import { LiveEngine, type LiveResult } from '../src/lib/engine/live';
 import { nextToAnalyze } from '../src/lib/state/queue';
-import { makeGame } from './helpers';
+import { describeScore, formatScore } from '../src/lib/ui/format';
+import { cp, makeGame } from './helpers';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -150,5 +151,21 @@ describe('analysis order', () => {
     });
     expect(order).toEqual(['1', '0', '2']);
     expect(nextToAnalyze(games, done, () => true)).toBeUndefined();
+  });
+});
+
+describe('scores', () => {
+  it('writes them the way chess players do', () => {
+    expect([143, -260, 3, -3, 0].map((v) => formatScore(cp(v)))).toEqual([
+      '+1.4',
+      '−2.6',
+      '0.0',
+      '0.0',
+      '0.0',
+    ]);
+    const mate = (value: number, line = ['a2a3']) =>
+      formatScore({ score: { type: 'mate', value }, line, nodes: 1 });
+    expect([mate(3), mate(-2), mate(1, []), mate(-1, [])]).toEqual(['M3', '−M2', '1–0', '0–1']);
+    expect(describeScore(cp(-260))).toBe('Black is better by 2.6 pawns');
   });
 });

@@ -189,6 +189,7 @@
         {/each}
       </ol>
       <p>
+        {#if current && !revealed}<strong>{capitalize(color)} to move.</strong>{/if}
         {#if streak > 1}<strong>{streak} in a row.</strong>{/if}
         {count(remaining, 'position')} ready
       </p>

@@ -12,6 +12,8 @@
   --sheet: light-dark(#fbfaff, #181129);
   --surface: light-dark(#ffffff, #261b40);
   --sunken: light-dark(#ece7fa, #0f091c);
+  /* Buttons and neutral panels, which must stand out from the sheet. */
+  --raised: light-dark(#ece7fa, #35275a);
   --ink: light-dark(#1b1033, #f4f0ff);
   --ink-soft: light-dark(#5a5075, #b8aed2);
   --line: light-dark(#d5cdec, #3d305c);
@@ -131,7 +133,7 @@ select {
   padding: 0.5rem 1.2rem;
   border: 0;
   border-radius: var(--radius);
-  background: var(--sunken);
+  background: var(--raised);
   color: var(--ink);
   font-weight: 700;
   text-decoration: none;
@@ -139,7 +141,7 @@ select {
   transition: transform 90ms;
 }
 .button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--sunken) 85%, var(--ink));
+  background: color-mix(in srgb, var(--raised) 85%, var(--ink));
 }
 .button:active:not(:disabled) {
   transform: scale(0.95);

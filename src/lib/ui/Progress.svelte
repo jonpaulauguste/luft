@@ -12,7 +12,7 @@
   <div class="bar">
     <label for="analysis-progress">
       {app.paused ? 'Analysis paused' : 'Analyzing your games'}
-      <span class="soft numeric">{done} of {app.games.length}, keep this tab open</span>
+      <span class="soft">{done} of {app.games.length}, keep this tab open</span>
     </label>
     <progress id="analysis-progress" value={done} max={app.games.length}></progress>
     <button class="button" onclick={() => app.setPaused(!app.paused)}>

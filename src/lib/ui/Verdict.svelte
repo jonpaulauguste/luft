@@ -28,7 +28,7 @@
 
 <style>
   .verdict {
-    --fill: var(--sunken);
+    --fill: var(--raised);
     --text: var(--ink);
     position: relative;
     overflow: hidden;
