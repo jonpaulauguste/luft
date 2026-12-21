@@ -70,6 +70,12 @@ describe('converting games', () => {
     expect(openingName('https://www.chess.com/openings/Modern-Defense-3.Nc3-Bg7')).toBe(
       'Modern Defense',
     );
+    expect(openingName('https://www.chess.com/openings/Modern-Defense-with-1-e4')).toBe(
+      'Modern Defense',
+    );
+    expect(openingName('https://www.chess.com/openings/Closed-Sicilian-Variation...5.d3')).toBe(
+      'Closed Sicilian Variation',
+    );
     expect(openingName(undefined)).toBe('Unknown opening');
   });
 });

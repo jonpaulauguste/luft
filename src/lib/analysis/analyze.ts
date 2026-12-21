@@ -5,9 +5,9 @@ import { replay } from './position';
 /** Raise this when results would change, so stored games get analysed again. */
 export const ANALYSIS_VERSION = 1;
 
-/** Chosen with `npm run bench`; see docs/engine-budget.md. */
+/** Chosen with `npm run bench`; see docs/engine-budget.md for the measurements. */
 export const QUICK_NODES = 100_000;
-export const DEEP_NODES = 800_000;
+export const DEEP_NODES = 400_000;
 
 export interface Evaluator {
   evaluate(fen: string, nodes: number): Promise<Evaluation>;
@@ -29,7 +29,7 @@ export async function analyzeGame(game: Game, evaluator: Evaluator): Promise<Ana
       const winner = moves.at(-1)!.color === 'white' ? 1 : -1;
       const score: Evaluation['score'] =
         end === 'checkmate' ? { type: 'mate', value: winner } : { type: 'cp', value: 0 };
-      return Promise.resolve({ score, line: [], nodes: Infinity });
+      return Promise.resolve({ score, line: [], nodes: Number.MAX_SAFE_INTEGER });
     }
     return evaluator.evaluate(fens[index]!, nodes);
   };

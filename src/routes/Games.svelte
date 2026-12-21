@@ -77,7 +77,7 @@
           <span class="result {game.result}">{RESULT_TEXT[game.result]}</span>
           <span class="who">
             <strong>{game.opponent}</strong> <span class="soft">({game.opponentRating})</span>
-            <span class="opening soft">{game.opening}, as {game.color}</span>
+            <span class="opening soft">{game.opening}, as {capitalize(game.color)}</span>
           </span>
           <span class="verdict">{verdict(game)}</span>
           <span class="soft when">{capitalize(game.timeClass)}, {formatDate(game.endTime)}</span>

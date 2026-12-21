@@ -12,15 +12,7 @@ import { makeFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { standardUci } from '../src/lib/analysis/position.ts';
 import { positionKey } from '../src/lib/book/key.ts';
-
-interface SourceGame {
-  white: string;
-  black: string;
-  elo: number;
-  year: number | null;
-  result: 'w' | 'd' | 'b';
-  moves: string;
-}
+import { isMasterGame, surname, type SourceGame } from './book-filter.ts';
 
 const LIST = 'https://database.lichess.org/broadcast/list.txt';
 const CACHE = new URL('../.cache/book/', import.meta.url);
@@ -84,6 +76,7 @@ async function aggregate() {
     };
     scanned += total;
     for (const game of games) {
+      if (!isMasterGame(game)) continue;
       // The same game is sometimes broadcast twice.
       const id = `${game.white}|${game.black}|${game.year}|${game.moves}`;
       if (seen.has(id)) continue;
@@ -107,7 +100,6 @@ async function aggregate() {
     }
   }
 
-  const surname = (name: string) => name.split(',')[0]!.trim();
   const book: Record<string, [string, number, number, number, string][]> = {};
   let kept = 0;
   for (const [key, moves] of positions) {

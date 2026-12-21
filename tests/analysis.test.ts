@@ -109,5 +109,7 @@ describe('game analysis', () => {
       evaluate: (_, nodes) => Promise.resolve(cp(0, ['a2a3'], nodes)),
     });
     expect(analysis.positions.at(-1)!.score).toEqual({ type: 'mate', value: -1 });
+    // Backups are JSON, which has no way to write Infinity.
+    expect(JSON.parse(JSON.stringify(analysis))).toEqual(analysis);
   });
 });

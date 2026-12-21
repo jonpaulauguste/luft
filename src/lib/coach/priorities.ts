@@ -55,7 +55,7 @@ export const THEME_ADVICE: Record<Theme, ThemeAdvice> = {
   },
   positional: {
     title: 'Improve your quiet moves',
-    meaning: 'Nothing was captured, but the position got clearly worse.',
+    meaning: 'No material was lost, but the position got clearly worse.',
     habit: 'With no captures or threats to consider, improve your least active piece.',
   },
 };

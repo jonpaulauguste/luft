@@ -26,7 +26,7 @@ export function openingName(ecoUrl: string | undefined): string {
   const slug = ecoUrl?.split('/openings/')[1] ?? '';
   return (
     slug
-      .replace(/-?\d+\..*$/, '')
+      .replace(/(-with-\d|[-.]*\d+\.).*$/, '')
       .replaceAll('-', ' ')
       .trim() || 'Unknown opening'
   );

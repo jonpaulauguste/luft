@@ -57,6 +57,7 @@
         <Board
           fen={open ? WITH_LUFT : CASTLED}
           orientation="white"
+          coordinates={false}
           luft={open ? 'h2' : undefined}
           label="A castled king with a pawn moved up one square, leaving an escape square behind it"
         />

@@ -86,7 +86,7 @@
       <h1>{describeResult(game)} against {game.opponent}</h1>
       <p class="soft">
         {game.opening}. {capitalize(game.timeClass)}, {formatDate(game.endTime)}. You played
-        {game.color} ({game.rating}), they were rated {game.opponentRating}.
+        {capitalize(game.color)} ({game.rating}), they were rated {game.opponentRating}.
         <a href={game.url} target="_blank" rel="noreferrer">Open on chess.com</a>
       </p>
     </div>

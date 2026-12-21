@@ -132,6 +132,7 @@ select {
 }
 .stack {
   display: grid;
+  align-content: start;
   gap: 1rem;
   justify-items: start;
 }
@@ -195,9 +196,35 @@ cg-board square.oc.move-dest {
 cg-board square.luft {
   background: var(--luft);
 }
+/* chessground offsets these by fixed pixels, which drifts on small boards. */
 .cg-wrap coords {
   color: #10282f;
+  font-size: 0.625rem;
   font-weight: 600;
+}
+.cg-wrap coords.files {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+}
+.cg-wrap coords coord {
+  flex: 1 0 0;
+}
+.cg-wrap coords.files coord {
+  padding-right: 3px;
+  text-align: right;
+}
+.cg-wrap coords.ranks {
+  top: 0;
+  right: auto;
+  left: 0;
+  width: auto;
+  height: 100%;
+}
+.cg-wrap coords.ranks coord {
+  padding-left: 3px;
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

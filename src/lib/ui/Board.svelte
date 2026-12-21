@@ -16,10 +16,21 @@
     lastMove?: string | null;
     arrows?: { uci: string; brush: 'green' | 'red' }[];
     luft?: Key;
+    /** Off for small boards, where the letters would crowd the pieces. */
+    coordinates?: boolean;
     /** Set to let the side to move be played on the board. */
     onmove?: (from: string, to: string) => void;
   }
-  const { fen, orientation, label, lastMove, arrows = [], luft, onmove }: Props = $props();
+  const {
+    fen,
+    orientation,
+    label,
+    lastMove,
+    arrows = [],
+    luft,
+    coordinates = true,
+    onmove,
+  }: Props = $props();
 
   let element: HTMLElement;
   let board: Api | undefined;
@@ -37,6 +48,7 @@
       orientation,
       turnColor: turn,
       lastMove: lastMove ? squares(lastMove) : undefined,
+      coordinates,
       viewOnly: !onmove,
       movable: {
         free: false,

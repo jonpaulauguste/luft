@@ -81,7 +81,7 @@
           </div>
           <div class="cost">
             <p>
-              <strong class="big numeric">{points(priority.yourLoss)}</strong>
+              <strong class="big">{points(priority.yourLoss)}</strong>
               points of win chance lost per game
             </p>
             <p class="soft">
@@ -106,7 +106,7 @@
         </li>
       {/each}
     </ol>
-    <p><a class="button primary" href="#/train">Practice these positions</a></p>
+    <p><a class="button primary" href="#/train">Practice your mistakes</a></p>
   {/if}
 
   <section>
@@ -121,12 +121,12 @@
           <tr>
             <th scope="row">{capitalize(phase.phase)}</th>
             <td>
-              <span class="numeric">{points(phase.yourLoss)}</span>
+              <span>{points(phase.yourLoss)}</span>
               <meter class="you" min="0" max={scale} value={phase.yourLoss} aria-hidden="true"
               ></meter>
             </td>
             <td>
-              <span class="numeric">{points(phase.theirLoss)}</span>
+              <span>{points(phase.theirLoss)}</span>
               <meter min="0" max={scale} value={phase.theirLoss} aria-hidden="true"></meter>
             </td>
           </tr>

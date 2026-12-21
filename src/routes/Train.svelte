@@ -11,7 +11,7 @@
   import { Engine } from '../lib/engine/engine';
   import { app } from '../lib/state/app.svelte';
   import Board from '../lib/ui/Board.svelte';
-  import { count, formatDate } from '../lib/ui/format';
+  import { capitalize, count, formatDate } from '../lib/ui/format';
 
   type Outcome = 'best' | 'good' | 'wrong' | 'shown';
 
@@ -156,7 +156,7 @@
               : null}
           arrows={outcome === 'shown' ? [{ uci: evaluation.line[0]!, brush: 'green' }] : []}
           onmove={revealed || checking ? undefined : fromBoard}
-          label="{color} to move. FEN {fen}"
+          label="{capitalize(color)} to move. FEN {fen}"
         />
       {/key}
     </div>
@@ -178,7 +178,7 @@
         {:else if outcome === 'shown'}
           <h2>The move is {bestSan}</h2>
         {:else}
-          <h2>Find a better move for {color}</h2>
+          <h2>Find a better move for {capitalize(color)}</h2>
         {/if}
         <p>
           In your game against {report.game.opponent} on {formatDate(report.game.endTime)}, you

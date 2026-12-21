@@ -116,7 +116,12 @@ export function findPriorities(reports: GameReport[], limit = 3): Priority[] {
       };
     })
     .filter((p) => p.mistakes.length >= MIN_MISTAKES && p.games >= MIN_PATTERN_GAMES)
-    .sort((a, b) => b.yourLoss - a.yourLoss);
+    .sort(
+      (a, b) =>
+        // "Positional" is whatever no specific theme explains, so it only fills a gap.
+        Number(a.theme === 'positional') - Number(b.theme === 'positional') ||
+        b.yourLoss - a.yourLoss,
+    );
 
   // One mistake can fit several themes. Skip a theme that mostly repeats one already chosen.
   const chosen: Priority[] = [];

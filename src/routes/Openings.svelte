@@ -39,7 +39,9 @@
   <fieldset>
     <legend class="visually-hidden">Colour you played</legend>
     {#each ['white', 'black'] as const as option (option)}
-      <label><input type="radio" bind:group={color} value={option} /> As {option}</label>
+      <label>
+        <input type="radio" bind:group={color} value={option} /> As {capitalize(option)}
+      </label>
     {/each}
   </fieldset>
 </div>
@@ -47,7 +49,7 @@
 <Progress />
 
 {#if reports.length === 0}
-  <p class="empty">No analyzed games as {color} yet.</p>
+  <p class="empty">No analyzed games as {capitalize(color)} yet.</p>
 {:else}
   <section>
     <h2>Where you leave master play</h2>
@@ -75,6 +77,7 @@
               <Board
                 fen={spot.fen}
                 orientation={color}
+                coordinates={false}
                 arrows={[
                   { uci: spot.playedUci, brush: 'red' },
                   ...spot.masters.slice(0, 1).map((m) => ({ uci: m.uci, brush: 'green' as const })),
@@ -93,7 +96,6 @@
                     <th scope="col">Games</th>
                     <th scope="col">{capitalize(color)} wins</th>
                     <th scope="col">Draws</th>
-                    <th scope="col">Top game</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -103,11 +105,13 @@
                       <td>{option.games.toLocaleString()}</td>
                       <td>{share(option[color], option.games)}</td>
                       <td>{share(option.draws, option.games)}</td>
-                      <td>{option.example}</td>
                     </tr>
                   {/each}
                 </tbody>
               </table>
+              <p class="soft">
+                Strongest pairing to choose {spot.masters[0]!.san}: {spot.masters[0]!.example}
+              </p>
               <div class="row">
                 <a href="#/games/{spot.games[0]!.id}/{spot.games[0]!.ply + 1}">
                   See it in your game
@@ -131,7 +135,7 @@
   </section>
 
   <section>
-    <h2>What you play as {color}</h2>
+    <h2>What you play as {capitalize(color)}</h2>
     <table class="summary">
       <thead>
         <tr>
