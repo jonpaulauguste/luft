@@ -128,6 +128,27 @@ test('review lets you try moves, follow engine lines and return', async ({ page 
   await expect(bar(page)).toHaveCount(0);
 });
 
+test('asks which piece a pawn becomes', async ({ page }) => {
+  await connect(page);
+  await waitForAnalysis(page);
+  await page.goto('/#/games/00000000-0000-4000-8000-000000000001/0');
+  // March the h-pawn through to g8, seen from Black's side.
+  for (const move of ['h4', 'g5', 'hxg5', 'h6', 'gxh6', 'Nc6', 'h7', 'e6']) {
+    await page.getByLabel('Or type a move to try').fill(move);
+    await page.getByRole('button', { name: 'Try move' }).click();
+  }
+  const pick = async (choice: string) => {
+    await tap(page, 'h7', true);
+    await tap(page, 'g8', true);
+    await page.getByRole('dialog').getByRole('button', { name: choice }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await pick('Cancel');
+  await expect(board(page)).toHaveAccessibleName(/pppp1p1P/);
+  await pick('Knight');
+  await expect(page.getByRole('button', { name: 'hxg8=N' })).toBeVisible();
+});
+
 test('one speed filter applies everywhere and is remembered', async ({ page }) => {
   await connect(page);
   await waitForAnalysis(page);
