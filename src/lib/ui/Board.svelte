@@ -115,19 +115,23 @@
     };
   }
 
-  onMount(() => {
+  function create() {
     const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    board?.destroy();
     board = Chessground(element, { ...config(), animation: { enabled: animate, duration: 180 } });
+  }
+  onMount(() => {
+    create();
     return () => board?.destroy();
   });
   let listening = untrack(() => !!onmove);
   $effect(() => {
     const next = config();
     board?.set(next);
-    // chessground only listens for taps on boards that were playable when they were drawn.
+    // chessground only listens for taps on boards that were playable when they were created.
     if (listening || next.viewOnly) return;
     listening = true;
-    board?.redrawAll();
+    untrack(create);
   });
 </script>
 
