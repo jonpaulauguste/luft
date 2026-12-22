@@ -1,4 +1,3 @@
-import { parseSan } from 'chessops/san';
 import { parseSquare, parseUci } from 'chessops/util';
 import { positionFrom, standardUci } from './position';
 
@@ -38,11 +37,4 @@ export function isPromotion(fen: string, from: string, to: string): boolean {
 export function boardMove(fen: string, from: string, to: string, promotion?: Promotion): string {
   const move = parseUci(from + to + (promotion ? LETTERS[promotion] : ''))!;
   return standardUci(positionFrom(fen), move);
-}
-
-/** Reads a typed move such as Nf3, exd5, O-O or g1f3. Null if it isn't legal here. */
-export function typedMove(fen: string, text: string): string | null {
-  const position = positionFrom(fen);
-  const move = parseSan(position, text.trim()) ?? parseUci(text.trim());
-  return move && position.isLegal(move) ? standardUci(position, move) : null;
 }

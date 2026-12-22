@@ -5,6 +5,8 @@
   import Connect from './routes/Connect.svelte';
   import Coach from './routes/Coach.svelte';
   import Games from './routes/Games.svelte';
+  import MasterGame from './routes/MasterGame.svelte';
+  import Masters from './routes/Masters.svelte';
   import Openings from './routes/Openings.svelte';
   import Review from './routes/Review.svelte';
   import Settings from './routes/Settings.svelte';
@@ -17,15 +19,12 @@
     games: 'Games',
     review: 'Game review',
     openings: 'Openings',
+    masters: 'Masters',
     train: 'Train',
     settings: 'Settings',
   };
   const route = $derived(router.route);
   const section = $derived(route.page === 'review' ? 'games' : route.page);
-  // Picks the colour in app.css. The welcome page uses Coach's.
-  $effect.pre(() => {
-    document.documentElement.dataset.page = app.username ? section : 'coach';
-  });
 </script>
 
 <svelte:head>
@@ -65,6 +64,14 @@
         <Games />
       {:else if route.page === 'openings'}
         <Openings />
+      {:else if route.page === 'masters'}
+        {#if route.player && route.game}
+          {#key route.game}
+            <MasterGame player={route.player} id={route.game} />
+          {/key}
+        {:else}
+          <Masters player={route.player ?? 'carlsen'} />
+        {/if}
       {:else if route.page === 'train'}
         <Train />
       {:else}

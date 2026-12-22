@@ -1,10 +1,5 @@
-/**
- * A short key for a position. Move counters are dropped, so the same position reached
- * by different move orders gets the same key. 53 bits, base 36 (cyrb53 by bryc,
- * public domain).
- */
-export function positionKey(fen: string): string {
-  const text = fen.split(' ', 4).join(' ');
+/** 53 bits, base 36 (cyrb53 by bryc, public domain). */
+export function hash(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {
@@ -16,3 +11,9 @@ export function positionKey(fen: string): string {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
+
+/**
+ * A short key for a position. Move counters are dropped, so the same position reached
+ * by different move orders gets the same key.
+ */
+export const positionKey = (fen: string) => hash(fen.split(' ', 4).join(' '));

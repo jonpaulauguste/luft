@@ -1,4 +1,5 @@
 // Pulls strong, slow, standard games out of one month of Lichess broadcasts.
+import { readFileSync } from 'node:fs';
 import { parentPort } from 'node:worker_threads';
 import { zstdDecompressSync } from 'node:zlib';
 import { Chess } from 'chessops/chess';
@@ -6,16 +7,24 @@ import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 
 const MIN_ELO = 2400;
-const MAX_PLIES = 30;
 const FAST = /blitz|bullet|titled tuesday|armageddon|freestyle|960|fischer random|chess9lx/i;
 
 /** Estimated seconds per player over 40 moves, or null if the header is unusable. */
 function estimatedSeconds(control) {
-  const match = /^(?:\d+\/)?(\d+)(?:\+(\d+))?/.exec(control ?? '');
+  const match = /^(?:\d+\/)?(\d+)m?(?:\+(\d+))?/.exec(control ?? '');
   if (!match) return null;
   // Broadcasts use both "90+30" (minutes) and "5400+30" (seconds).
   const base = Number(match[1]);
   return (base < 300 ? base * 60 : base) + 40 * Number(match[2] ?? 0);
+}
+
+/** Tenths of a pawn from White's side, with mates as 99. Null where the archive has none. */
+function readEval(comment) {
+  const match = /\[%eval (#?)(-?[\d.]+)/.exec(comment);
+  if (!match) return null;
+  const value = Number(match[2]);
+  if (match[1]) return value < 0 ? -99 : 99;
+  return Math.max(-98, Math.min(98, Math.round(value * 10)));
 }
 
 function readGame(headers, movetext) {
@@ -30,9 +39,14 @@ function readGame(headers, movetext) {
 
   const position = Chess.default();
   const moves = [];
-  const text = movetext.replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
-  for (const token of text.split(/\s+/)) {
-    if (moves.length === MAX_PLIES) break;
+  const evals = [];
+  const tokens = movetext.replace(/\([^)]*\)/g, ' ').match(/\{[^}]*\}|[^\s{]+/g) ?? [];
+  for (const token of tokens) {
+    if (token.startsWith('{')) {
+      const value = readEval(token);
+      if (value !== null && moves.length) evals[moves.length - 1] = value;
+      continue;
+    }
     const san = token.replace(/^\d+\.+/, '').replace(/[?!]+$/, '');
     if (!san || /^(\$\d+|1-0|0-1|1\/2-1\/2|\*)$/.test(san)) continue;
     const move = parseSan(position, san);
@@ -41,13 +55,29 @@ function readGame(headers, movetext) {
     moves.push(makeUci(move));
   }
   if (moves.length < 10) return null;
+  const date = headers.Date ?? headers.UTCDate ?? '';
   return {
     white: headers.White,
     black: headers.Black,
+    whiteId: Number(headers.WhiteFideId) || null,
+    blackId: Number(headers.BlackFideId) || null,
+    whiteElo: white,
+    blackElo: black,
     elo: Math.round((white + black) / 2),
-    year: Number((headers.UTCDate ?? headers.Date ?? '').slice(0, 4)) || null,
+    year: Number((headers.UTCDate ?? date).slice(0, 4)) || null,
+    date: /^\d{4}\.\d{2}\.\d{2}$/.test(date) ? date : (headers.UTCDate ?? null),
+    event: headers.BroadcastName ?? headers.Event,
+    round: headers.Round ?? null,
+    rapid: seconds !== null && seconds < 3600,
+    eco: headers.ECO ?? null,
+    opening: headers.Opening ?? null,
     result,
     moves: moves.join(' '),
+    // Only useful if nearly every move has one.
+    evals:
+      evals.filter((v) => v !== undefined).length >= moves.length - 1
+        ? Array.from(moves, (_, i) => evals[i] ?? evals[i - 1] ?? 0)
+        : null,
   };
 }
 
@@ -62,7 +92,7 @@ function* readChunks(buffer) {
   }
 }
 
-parentPort.on('message', (bytes) => {
+parentPort.on('message', (path) => {
   const games = [];
   let total = 0;
   let headers = {};
@@ -78,7 +108,7 @@ parentPort.on('message', (bytes) => {
       headers = {};
     }
   };
-  for (const chunk of readChunks(Buffer.from(bytes))) {
+  for (const chunk of readChunks(readFileSync(path))) {
     const data = Buffer.concat([rest, chunk]);
     const end = data.lastIndexOf(10) + 1;
     data.toString('utf8', 0, end).split('\n').forEach(readLine);

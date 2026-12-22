@@ -36,9 +36,6 @@ test('from username to review, openings and practice', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Train' }).click();
   await expect(page.getByText('3 positions ready')).toBeVisible();
-  await page.getByLabel('Move it on the board, or type it').fill('Zz9');
-  await page.getByRole('button', { name: 'Check move' }).click();
-  await expect(page.getByRole('alert')).toContainText('isn’t a legal move');
   await page.getByRole('button', { name: 'Show the answer' }).click();
   await expect(page.getByRole('heading', { name: /^The move is/ })).toBeVisible();
   await page.getByRole('button', { name: 'Next position' }).click();
@@ -57,6 +54,10 @@ async function tap(page: Page, square: string, flipped = false) {
       y: (((flipped ? rank : 7 - rank) + 0.5) * box.height) / 8,
     },
   });
+}
+async function move(page: Page, from: string, to: string, flipped = false) {
+  await tap(page, from, flipped);
+  await tap(page, to, flipped);
 }
 const bar = (page: Page) => page.getByRole('img', { name: /^Evaluation: / });
 const board = (page: Page) => page.getByRole('img', { name: /FEN/ });
@@ -103,8 +104,7 @@ test('review lets you try moves, follow engine lines and return', async ({ page 
   await expect(page.getByRole('heading', { name: /^Nc6 is (fine|the engine)/ })).toBeVisible({
     timeout: 60_000,
   });
-  await page.getByLabel('Or type a move to try').fill('Bc4');
-  await page.getByRole('button', { name: 'Try move' }).click();
+  await move(page, 'f1', 'c4', true);
   await expect(board(page)).toHaveAccessibleName(/4P3|2B1P3/);
   await expect(page.getByRole('list', { name: 'Moves you’re trying' })).toHaveText(
     /2…\s*Nc6\s*3\.\s*Bc4/,
@@ -133,10 +133,8 @@ test('asks which piece a pawn becomes', async ({ page }) => {
   await waitForAnalysis(page);
   await page.goto('/#/games/00000000-0000-4000-8000-000000000001/0');
   // March the h-pawn through to g8, seen from Black's side.
-  for (const move of ['h4', 'g5', 'hxg5', 'h6', 'gxh6', 'Nc6', 'h7', 'e6']) {
-    await page.getByLabel('Or type a move to try').fill(move);
-    await page.getByRole('button', { name: 'Try move' }).click();
-  }
+  const march = ['h2h4', 'g7g5', 'h4g5', 'h7h6', 'g5h6', 'b8c6', 'h6h7', 'e7e6'];
+  for (const uci of march) await move(page, uci.slice(0, 2), uci.slice(2), true);
   const pick = async (choice: string) => {
     await tap(page, 'h7', true);
     await tap(page, 'g8', true);
@@ -147,6 +145,23 @@ test('asks which piece a pawn becomes', async ({ page }) => {
   await expect(board(page)).toHaveAccessibleName(/pppp1p1P/);
   await pick('Knight');
   await expect(page.getByRole('button', { name: 'hxg8=N' })).toBeVisible();
+});
+
+test('the board can be played with the keyboard alone', async ({ page }) => {
+  await connect(page);
+  await waitForAnalysis(page);
+  await page.goto('/#/games/00000000-0000-4000-8000-000000000001/0');
+  await expect(board(page)).toBeVisible();
+  await page.getByRole('button', { name: /^Move pieces with the keyboard/ }).focus();
+  // The game is seen from Black's side, so the cursor starts on e7 and up means towards White.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByText('f2, white pawn')).toBeAttached();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('list', { name: 'Moves you’re trying' })).toHaveText(/1\.\s*f4/);
 });
 
 test('one speed filter applies everywhere and is remembered', async ({ page }) => {

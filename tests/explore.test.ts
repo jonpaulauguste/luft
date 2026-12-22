@@ -1,13 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { finalEvaluation, replay } from '../src/lib/analysis/position';
-import {
-  boardMove,
-  EMPTY,
-  extend,
-  isPromotion,
-  step,
-  typedMove,
-} from '../src/lib/analysis/variation';
+import { boardMove, EMPTY, extend, isPromotion, step } from '../src/lib/analysis/variation';
 import { exchangeOf } from '../src/lib/analysis/tags';
 import { describeLoss } from '../src/lib/coach/review';
 import type { EngineWorker } from '../src/lib/engine/engine';
@@ -29,11 +22,11 @@ describe('trying moves', () => {
     expect(step(line, 5).at).toBe(3);
     expect(step(line, -9).at).toBe(0);
   });
-  it('castles however the king is moved or typed', () => {
+  it('castles however the king is moved', () => {
     const fen = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1';
     expect(boardMove(fen, 'e1', 'g1')).toBe('e1g1');
     expect(boardMove(fen, 'e1', 'h1')).toBe('e1g1');
-    expect(typedMove(fen, ' O-O-O ')).toBe('e1c1');
+    expect(boardMove(fen, 'e1', 'a1')).toBe('e1c1');
     expect(replay(['e1g1'], fen)!.moves[0]!.san).toBe('O-O');
   });
   it('promotes to the chosen piece', () => {
@@ -41,11 +34,6 @@ describe('trying moves', () => {
     expect(isPromotion(fen, 'a7', 'a8')).toBe(true);
     expect(isPromotion(fen, 'a1', 'b1')).toBe(false);
     expect(boardMove(fen, 'a7', 'a8', 'knight')).toBe('a7a8n');
-    expect(typedMove(fen, 'a8=R')).toBe('a7a8r');
-  });
-  it('refuses moves that aren’t legal', () => {
-    expect(typedMove(START, 'Zz9')).toBeNull();
-    expect(typedMove(START, 'e2e5')).toBeNull();
   });
   it('knows when a line has ended the game', () => {
     expect(finalEvaluation(START)).toBeNull();

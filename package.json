@@ -20,7 +20,7 @@
     "e2e": "playwright test",
     "size": "node scripts/check-size.mjs",
     "bench": "node scripts/bench-engine.mjs",
-    "book": "node --experimental-strip-types scripts/build-book.ts"
+    "games": "node --experimental-strip-types scripts/build-games.ts"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "5.3.1",
