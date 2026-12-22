@@ -15,8 +15,10 @@
     depth: Depth;
     startLine: number;
     startAt: number;
+    /** Starts a game against the engine from here. */
+    onplayon: (line: number, at: number) => void;
   }
-  const { lesson, depth, startLine, startAt }: Props = $props();
+  const { lesson, depth, startLine, startAt, onplayon }: Props = $props();
 
   let chosen = $state(untrack(() => startLine));
   let wanted = $state(untrack(() => startAt));
@@ -28,6 +30,8 @@
   const at = $derived(Math.min(wanted, moves.length));
   const move = $derived(at > 0 ? moves[at - 1]! : null);
   const upcoming = $derived(moves[at]);
+  /** The move is from a single game, not from shared theory. */
+  const inGame = $derived(at > line.shared);
   const cut = $derived(moves.length < line.moves.length);
 
   const explorer = new Explorer(() => ({ fen: played.fens[at]!, you: lesson.side, open: true }));
@@ -113,7 +117,20 @@
         {#if move}
           <h2>{`${played.moves[at - 1]!.number}${at % 2 ? '.' : '…'} ${move.san}`}</h2>
           {#if move.note}<p class="idea">{move.note}</p>{/if}
-          {#if line.trap && move.games === 0}
+          {#if inGame}
+            <p class={{ soft: at > line.shared + 1 }}>
+              {#if at === line.shared + 1}
+                <strong>Theory splits here.</strong> From now on this follows
+              {:else}
+                From
+              {/if}
+              {#if line.model?.id}
+                <a href="#/masters/{line.model.player}/{line.model.id}">{line.model.title}</a>.
+              {:else}
+                {line.model?.title}.
+              {/if}
+            </p>
+          {:else if line.trap && move.games === 0}
             <p class="soft">Strong players don’t play this.</p>
           {:else}
             <p class="soft">
@@ -144,12 +161,17 @@
               That’s {depth} moves. This line goes on to move {Math.ceil(line.moves.length / 2)} if you
               want more.
             {:else if Math.ceil(line.moves.length / 2) < depth}
-              The line stops here because strong players’ games go different ways after this.
+              {line.model
+                ? 'The line stops here because the rest of that game is a poorer example.'
+                : 'The line stops here because strong players’ games go different ways after this.'}
             {:else}
               That’s the whole line.
             {/if}
-            <a href="#/openings/{lesson.id}/play">Play it from memory</a>
           </p>
+          <div class="row">
+            <a class="button" href="#/openings/{lesson.id}/play">Play it from memory</a>
+            <button class="button" onclick={() => onplayon(chosen, at)}>Play on from here</button>
+          </div>
         {/if}
       </div>
     {/if}

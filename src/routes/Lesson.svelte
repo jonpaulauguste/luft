@@ -4,11 +4,13 @@
   import { lessonDepth } from '../lib/state/depth.svelte';
   import { loadLesson, type Lesson } from '../lib/theory/lessons';
   import { DEPTHS } from '../lib/theory/practice';
+  import { choiceId } from '../lib/theory/repertoire';
   import { gamesByLesson, yourRecord } from '../lib/theory/yours';
   import { surnameOf } from '../lib/masters/filter.svelte';
   import { capitalize, count } from '../lib/ui/format';
   import LearnLine from '../lib/ui/LearnLine.svelte';
   import PlayLine from '../lib/ui/PlayLine.svelte';
+  import type { Color } from '../lib/types';
 
   const { id, mode }: { id: string; mode: 'learn' | 'play' } = $props();
 
@@ -40,6 +42,17 @@
     if (loss < 2) return 'The engine sees no real harm in it.';
     return `It gives away about ${Math.round(loss)} points of win chance.`;
   }
+
+  /** A game against the engine, picking up where a line stops. */
+  let game = $state.raw<{ moves: string[]; side: Color } | null>(null);
+  $effect(() => {
+    void mode;
+    game = null;
+  });
+  function playOn(moves: string[], side: Color) {
+    game = { moves, side };
+    learning?.scrollIntoView({ block: 'start' });
+  }
   const RESULT = { w: '1–0', b: '0–1', d: '½–½' };
 </script>
 
@@ -62,6 +75,19 @@
       <h1>{lesson.name}</h1>
       <a href="#/openings">All openings</a>
     </div>
+    <fieldset class="repertoire">
+      <legend>My repertoire</legend>
+      {#each ['white', 'black'] as const as side (side)}
+        <label>
+          <input
+            type="checkbox"
+            checked={app.repertoire.includes(choiceId(id, side))}
+            onchange={(event) => void app.choose(id, side, event.currentTarget.checked)}
+          />
+          I play this with {capitalize(side)}
+        </label>
+      {/each}
+    </fieldset>
     <div class="head-row">
       <nav class="chips" aria-label="How to study">
         <a class="chip" href="#/openings/{id}" aria-current={mode === 'learn' ? 'page' : undefined}>
@@ -88,13 +114,34 @@
   </header>
 
   <div class="sheet" bind:this={learning}>
-    {#if mode === 'play'}
+    {#if game}
+      {#await import('../lib/ui/PlayOn.svelte')}
+        <p class="soft" role="status">Setting up the board…</p>
+      {:then { default: PlayOn }}
+        <PlayOn {...game} onleave={() => (game = null)} />
+      {:catch}
+        <p class="error" role="alert">Couldn’t load the game. Check your connection.</p>
+        <button class="button" onclick={() => (game = null)}>Back to the lesson</button>
+      {/await}
+    {:else if mode === 'play'}
       {#key lessonDepth.moves}
-        <PlayLine {lesson} depth={lessonDepth.moves} />
+        <PlayLine {lesson} depth={lessonDepth.moves} onplayon={playOn} />
       {/key}
     {:else}
       {#key start}
-        <LearnLine {lesson} depth={lessonDepth.moves} startLine={start.line} startAt={start.at} />
+        <LearnLine
+          {lesson}
+          depth={lessonDepth.moves}
+          startLine={start.line}
+          startAt={start.at}
+          onplayon={(line, at) => {
+            start = { line, at };
+            playOn(
+              lesson!.lines[line]!.moves.slice(0, at).map((move) => move.uci),
+              lesson!.side,
+            );
+          }}
+        />
       {/key}
 
       <section class="plans">
@@ -189,7 +236,8 @@
       <p class="soft source">
         The moves and counts come from {lesson.total.toLocaleString()} tournament games between players
         rated 2400 or higher, from Lichess broadcasts. The explanations were written for Luft, not by
-        grandmasters. Stockfish checked every line.
+        grandmasters. Past the point where theory splits, a line follows the one game it names. Stockfish
+        checked every line.
       </p>
     {/if}
   </div>
@@ -221,6 +269,33 @@
     border-color: var(--on-page);
     background: var(--on-page);
     color: var(--page);
+  }
+  .repertoire {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .repertoire legend {
+    float: left;
+    padding: 0;
+    font-weight: 700;
+  }
+  .repertoire label {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 2rem;
+    cursor: pointer;
+  }
+  .repertoire input {
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    accent-color: var(--on-page);
   }
   .sheet {
     scroll-margin-top: 1rem;

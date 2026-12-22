@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
+  import { THRESHOLDS } from '../analysis/judge';
   import { moveToSan, replay } from '../analysis/position';
   import { nextCard } from '../coach/training';
+  import { Scales } from '../engine/weigh';
   import { app } from '../state/app.svelte';
   import { Explorer } from '../state/explorer.svelte';
   import type { Lesson, LessonLine } from '../theory/lessons';
@@ -20,26 +22,46 @@
   import SideLine from './SideLine.svelte';
   import Verdict from './Verdict.svelte';
 
-  const { lesson, depth }: { lesson: Lesson; depth: Depth } = $props();
+  interface Props {
+    lesson: Lesson;
+    depth: Depth;
+    /** Asks for this line only. Otherwise the lesson decides what comes next. */
+    only?: { line: LessonLine; side: Color };
+    /** What to do after the line, instead of going on to another one. */
+    onnext?: () => void;
+    /** Starts a game against the engine from the end of the line. */
+    onplayon?: (moves: string[], side: Color) => void;
+  }
+  const { lesson, depth, only, onnext, onplayon }: Props = $props();
   const REPLY_MS = 500;
 
-  let side = $state<Color>(untrack(() => lesson.side));
+  let side = $state<Color>(untrack(() => only?.side ?? lesson.side));
   const cardFor = (candidate: LessonLine) => app.cards.get(lineCard(lesson.id, candidate.id, side));
 
-  let line = $state.raw(untrack(() => nextLine(lesson.lines, cardFor, Date.now())));
+  let line = $state.raw(untrack(() => only?.line ?? nextLine(lesson.lines, cardFor, Date.now())));
+  const isNew = untrack(() => !cardFor(line));
   let at = $state(0);
   let tried = $state.raw<{ san: string; answer: Answer } | null>(null);
   /** The answer is on the board, after a miss or because you asked. */
   let shown = $state(false);
   let missed = $state.raw<number[]>([]);
+  /** The move the engine is looking at. */
+  let checking = $state<string | null>(null);
+  let failed = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  onDestroy(() => clearTimeout(timer));
+  const scales = new Scales();
+  onDestroy(() => {
+    clearTimeout(timer);
+    scales.stop();
+  });
 
   const moves = $derived(upTo(line, depth));
   const played = $derived(replay(moves.map((move) => move.uci))!);
   const done = $derived(at === moves.length);
   const yourTurn = $derived(!done && (at % 2 === 0) === (side === 'white'));
   const expected = $derived(moves[at]);
+  /** Past the shared theory, where the moves come from one game. */
+  const inGame = $derived(at >= line.shared && !done);
   /** Your last move, whose idea is worth reading while the board replies. */
   const lastYours = $derived.by(() => {
     const ply = yourTurn || done ? at - 1 : at;
@@ -63,7 +85,8 @@
     line = next;
     at = 0;
     tried = null;
-    shown = false;
+    shown = failed = false;
+    checking = null;
     missed = [];
     answerBack();
   }
@@ -80,7 +103,8 @@
   }
   function answer(uci: string) {
     if (done) return explorer.play(uci);
-    if (!yourTurn) return;
+    if (!yourTurn || checking) return;
+    failed = false;
     const san = moveToSan(played.fens[at]!, uci)!;
     const verdict = judgeAnswer(lesson.lines, line, at, { uci, san });
     if (verdict.kind === 'right') {
@@ -91,8 +115,28 @@
       answerBack();
       return;
     }
+    if (verdict.kind === 'wrong' && inGame && !shown) return void compare(uci, san);
     tried = { san, answer: verdict };
     if (verdict.kind === 'wrong') miss();
+  }
+  /** One game's move isn't the only good one, so let the engine compare yours with it. */
+  async function compare(uci: string, san: string) {
+    const [asked, ply, fen] = [line, at, played.fens[at]!];
+    checking = san;
+    tried = null;
+    try {
+      const theirs = await scales.chanceAfter(fen, moves[ply]!.uci);
+      const yours = await scales.chanceAfter(fen, uci);
+      if (line !== asked || at !== ply) return;
+      const sound = theirs - yours < THRESHOLDS.inaccuracy;
+      tried = { san, answer: { kind: sound ? 'sound' : 'wrong' } };
+      if (sound) shown = true;
+      else miss();
+    } catch {
+      failed = line === asked && at === ply;
+    } finally {
+      checking = null;
+    }
   }
   const another = () => begin(nextLine(lesson.lines, cardFor, Date.now(), line.id));
 
@@ -121,7 +165,7 @@
       orientation={side}
       lastMove={explorer.lastMove ?? moves[at - 1]?.uci ?? null}
       arrows={shown && expected ? [{ uci: expected.uci, brush: 'green' }] : []}
-      onmove={yourTurn || done ? answer : undefined}
+      onmove={(yourTurn && !checking) || done ? answer : undefined}
       label="{yourTurn ? 'Your move' : done ? 'End of the line' : 'The board is replying'}. FEN
       {explorer.fen}"
     />
@@ -136,15 +180,17 @@
           {Math.ceil(moves.length / 2)}
         </span>
       </p>
-      <button
-        class="button"
-        onclick={() => {
-          side = side === 'white' ? 'black' : 'white';
-          begin(nextLine(lesson.lines, cardFor, Date.now()));
-        }}
-      >
-        Play {side === 'white' ? 'Black' : 'White'} instead
-      </button>
+      {#if !only}
+        <button
+          class="button"
+          onclick={() => {
+            side = side === 'white' ? 'black' : 'white';
+            begin(nextLine(lesson.lines, cardFor, Date.now()));
+          }}
+        >
+          Play {side === 'white' ? 'Black' : 'White'} instead
+        </button>
+      {/if}
     </div>
 
     {#if done && explorer.exploring}
@@ -169,30 +215,63 @@
         {/if}
       </Verdict>
       <div class="row">
-        <button class="button primary" onclick={another}>Next line</button>
+        <button class="button primary" onclick={onnext ?? another}>
+          {onnext ? 'Next' : 'Next line'}
+        </button>
         <button class="button" onclick={() => begin(line)}>Play it again</button>
-        <a class="button" href="#/openings/{lesson.id}">Back to the lesson</a>
+        {#if onplayon}
+          <button
+            class="button"
+            onclick={() =>
+              onplayon(
+                moves.map((move) => move.uci),
+                side,
+              )}
+          >
+            Play on from here
+          </button>
+        {/if}
+        <a class="button" href="#/openings/{lesson.id}">
+          {onnext ? 'Open the lesson' : 'Back to the lesson'}
+        </a>
       </div>
       <EngineLines {explorer} />
     {:else}
-      {#key `${at} ${tried?.san} ${shown}`}
+      {#key `${at} ${tried?.san} ${shown} ${checking}`}
         <Verdict
-          kind={tried?.answer.kind === 'wrong' ? 'mistake' : null}
-          title={shown && expected
-            ? tried
-              ? `Not ${tried.san}. The move is ${expected.san}`
-              : `The move is ${expected.san}`
-            : tried?.answer.kind === 'other-line'
-              ? `${tried.san} is good too`
-              : tried?.answer.kind === 'playable'
-                ? `${tried.san} is a real move here`
-                : yourTurn
-                  ? `Your move as ${capitalize(side)}`
-                  : 'The board replies…'}
+          kind={tried?.answer.kind === 'wrong'
+            ? 'mistake'
+            : tried?.answer.kind === 'sound'
+              ? 'good'
+              : null}
+          title={checking
+            ? `Checking ${checking}…`
+            : failed
+              ? 'Couldn’t check that move'
+              : shown && expected
+                ? tried?.answer.kind === 'sound'
+                  ? `${tried.san} is just as good`
+                  : tried
+                    ? `Not ${tried.san}. The move is ${expected.san}`
+                    : `The move is ${expected.san}`
+                : tried?.answer.kind === 'other-line'
+                  ? `${tried.san} is good too`
+                  : tried?.answer.kind === 'playable'
+                    ? `${tried.san} is a real move here`
+                    : yourTurn
+                      ? `Your move as ${capitalize(side)}`
+                      : 'The board replies…'}
         >
-          {#if shown && expected}
+          {#if failed}
+            <p>The chess engine stopped. Try the move again.</p>
+          {:else if checking}
+            <p>Comparing it with the move in the game.</p>
+          {:else if shown && expected}
+            {#if tried?.answer.kind === 'sound'}
+              <p>The game went {expected.san}. This doesn’t count as a miss.</p>
+            {/if}
             {#if expected.note}<p>{expected.note}</p>{/if}
-            <p>Play it on the board to go on.</p>
+            <p>Play {expected.san} on the board to go on.</p>
           {:else if tried?.answer.kind === 'other-line'}
             <p>It belongs to “{tried.answer.name}”. This line goes another way, so try again.</p>
           {:else if tried?.answer.kind === 'playable'}
@@ -202,10 +281,21 @@
             </p>
           {:else if at === 0}
             <p>Play your side from memory. The board plays the other side.</p>
+            {#if only && isNew}
+              <p>
+                This line is new to you.
+                <a href="#/openings/{lesson.id}">Read through it first</a> if you like.
+              </p>
+            {/if}
+          {:else if inGame && line.model}
+            <p>
+              Theory has split, so this follows {line.model.title}. A move that’s just as good
+              doesn’t count as a miss.
+            </p>
           {/if}
         </Verdict>
       {/key}
-      {#if yourTurn && !shown}
+      {#if yourTurn && !shown && !checking}
         <button class="button show" onclick={() => ((tried = null), miss())}>Show the move</button>
       {/if}
       {#if !shown && (reply || lastYours !== null)}
