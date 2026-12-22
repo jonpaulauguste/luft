@@ -260,11 +260,18 @@ test('one speed filter applies everywhere and is remembered', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'No daily games yet' })).toBeVisible();
 });
 
-test('keeps everything after a reload, even one in the middle of analysis', async ({ page }) => {
+test('keeps everything after a reload, even one in the middle of analysis', async ({
+  page,
+  errors,
+}) => {
   await connect(page);
   await expect(page.getByRole('heading', { name: 'What to work on' })).toBeVisible();
   await page.reload();
   await waitForAnalysis(page);
+  // WebKit reports the engine download that the reload cut short. It loaded afterwards, or the
+  // analysis couldn't have finished.
+  const cutShort = errors.filter((message) => message.endsWith('TypeError: Load failed'));
+  for (const message of cutShort) errors.splice(errors.indexOf(message), 1);
   await page.reload();
   await expect(page.getByText(analyzed)).toBeVisible({ timeout: 3_000 });
 });
