@@ -9,7 +9,9 @@
   import Lesson from './routes/Lesson.svelte';
   import MasterGame from './routes/MasterGame.svelte';
   import Masters from './routes/Masters.svelte';
+  import OpeningReview from './routes/OpeningReview.svelte';
   import Openings from './routes/Openings.svelte';
+  import Progress from './routes/Progress.svelte';
   import Review from './routes/Review.svelte';
   import Settings from './routes/Settings.svelte';
   import Train from './routes/Train.svelte';
@@ -18,6 +20,7 @@
 
   const TITLES = {
     coach: 'Coach',
+    progress: 'Your progress',
     games: 'Games',
     review: 'Game review',
     openings: 'Openings',
@@ -26,7 +29,9 @@
     settings: 'Settings',
   };
   const route = $derived(router.route);
-  const section = $derived(route.page === 'review' ? 'games' : route.page);
+  const section = $derived(
+    route.page === 'review' ? 'games' : route.page === 'progress' ? 'coach' : route.page,
+  );
 </script>
 
 <svelte:head>
@@ -87,7 +92,9 @@
           <Masters player={route.player ?? 'carlsen'} />
         {/if}
       {:else if route.page === 'train'}
-        <Train />
+        {#if route.what === 'openings'}<OpeningReview />{:else}<Train />{/if}
+      {:else if route.page === 'progress'}
+        <Progress />
       {:else}
         <Settings />
       {/if}
