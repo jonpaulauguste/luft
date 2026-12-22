@@ -67,12 +67,30 @@ const toChance = (value: number) =>
     'white',
   );
 
-function toRow(game: FullGame): MasterRow {
+/** "Carlsen Magnus (NOR)" and "Magnus Carlsen" both become "carlsen magnus". */
+const wordsOf = (name: string) =>
+  (
+    fullName(name)
+      .toLowerCase()
+      .match(/[a-z]+/g) ?? []
+  )
+    .sort()
+    .join(' ');
+const byName = new Map<string, (typeof PLAYERS)[number]>(
+  PLAYERS.flatMap((player) =>
+    [wordsOf(player.name), ...('aliases' in player ? player.aliases : [])].map(
+      (words) => [words, player] as const,
+    ),
+  ),
+);
+const identify = (id: number | null, name: string) =>
+  id ? PLAYERS.find((player) => player.fide === id) : byName.get(wordsOf(name));
+
+function toRow(game: FullGame, month: string): MasterRow {
   const names = [game.white, game.black].map((name, i) => {
-    const id = i === 0 ? game.whiteId : game.blackId;
-    return PLAYERS.find((player) => player.fide === id)?.name ?? fullName(name);
+    return identify(i === 0 ? game.whiteId : game.blackId, name)?.name ?? fullName(name);
   }) as [string, string];
-  const date = (game.date ?? '').replaceAll('.', '-').replace(/-\?\?/g, '');
+  const date = (game.date ?? '').replaceAll('.', '-').replace(/-?\?+/g, '') || month;
   return [
     hash(`${names.join()} ${date} ${game.moves}`),
     ...names,
@@ -80,7 +98,7 @@ function toRow(game: FullGame): MasterRow {
     game.blackElo,
     game.result,
     date,
-    game.event.trim(),
+    game.event.trim().replaceAll(' | ', ', '),
     game.round && /^[\d.]+$/.test(game.round) ? game.round : '',
     game.rapid ? 1 : 0,
     game.opening && game.opening !== '?' ? game.opening : '',
@@ -95,12 +113,15 @@ async function writeMasters() {
     const games = JSON.parse(await readFile(new URL(file, GAMES), 'utf8')) as FullGame[];
     for (const game of games) {
       if (!isMasterGame(game) || game.moves.split(' ').length < MIN_PLIES) continue;
-      for (const id of [game.whiteId, game.blackId]) {
-        const own = id ? rows.get(id) : undefined;
-        if (!own) continue;
+      for (const player of [
+        identify(game.whiteId, game.white),
+        identify(game.blackId, game.black),
+      ]) {
+        if (!player) continue;
+        const own = rows.get(player.fide)!;
         // The same game is sometimes broadcast twice, so its moves are its identity.
         const seen = own.get(game.moves);
-        if (!seen || (!seen[12] && game.evals)) own.set(game.moves, toRow(game));
+        if (!seen || (!seen[12] && game.evals)) own.set(game.moves, toRow(game, file.slice(0, 7)));
       }
     }
   }
