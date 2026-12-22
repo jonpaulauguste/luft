@@ -1,4 +1,4 @@
-import type { Kind, RecordKey, SyncRecord } from './records';
+import { KINDS, type Kind, type RecordKey, type SyncRecord } from './records';
 
 /** The copy on the server. */
 export interface Remote {
@@ -52,7 +52,8 @@ export async function exchange(remote: Remote, local: Local, signal: AbortSignal
 
   for (;;) {
     const changes = await remote.changes(seq, CHANGES);
-    const outdated = await local.outdated(changes);
+    // A newer version of Luft may sync things this one hasn't heard of.
+    const outdated = await local.outdated(changes.filter(({ kind }) => KINDS.includes(kind)));
     for (const kind of new Set(outdated.map((key) => key.kind))) {
       const ids = outdated.filter((key) => key.kind === kind).map((key) => key.id);
       for (let i = 0; i < ids.length; i += FETCH) {

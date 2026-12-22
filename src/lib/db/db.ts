@@ -2,16 +2,21 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from '
 import type { Card } from '../coach/training';
 import type { Local } from '../sync/exchange';
 import { KINDS, recordOf, type Kind, type RecordKey, type SyncRecord } from '../sync/records';
+import type { Choice } from '../theory/repertoire';
 import type { Analysis, Game } from '../types';
 
 interface LuftDB extends DBSchema {
   games: { key: string; value: Game };
   analyses: { key: string; value: Analysis };
   cards: { key: string; value: Card };
+  repertoire: { key: string; value: Choice };
   settings: { key: string; value: string };
   /** What changed here since it was last sent to the sync server. */
   outbox: { key: [string, string]; value: RecordKey };
 }
+
+/** The setting that remembers how far this device has synced. */
+const POSITION = 'sync-position';
 
 let connection: Promise<IDBPDatabase<LuftDB>> | undefined;
 
@@ -20,10 +25,10 @@ let onBlocked: () => void = () => undefined;
 export const whenBlocked = (callback: () => void) => (onBlocked = callback);
 
 function db() {
-  connection ??= openDB<LuftDB>('luft', 2, {
+  connection ??= openDB<LuftDB>('luft', 3, {
     blocked: () => onBlocked(),
     blocking: (_, __, event) => (event.target as IDBDatabase).close(),
-    upgrade(database, oldVersion) {
+    async upgrade(database, oldVersion, _, tx) {
       if (oldVersion < 1) {
         database.createObjectStore('games', { keyPath: 'id' });
         database.createObjectStore('analyses', { keyPath: 'gameId' });
@@ -31,6 +36,9 @@ function db() {
         database.createObjectStore('settings');
       }
       if (oldVersion < 2) database.createObjectStore('outbox', { keyPath: ['kind', 'id'] });
+      if (oldVersion < 3) database.createObjectStore('repertoire', { keyPath: 'id' });
+      // The version before may have skipped kinds of records it didn't know. Compare again.
+      await tx.objectStore('settings').delete(POSITION);
     },
   });
   return connection;
@@ -38,16 +46,17 @@ function db() {
 
 export async function loadAll() {
   const database = await db();
-  const [username, games, analyses, cards] = await Promise.all([
+  const [username, games, analyses, cards, repertoire] = await Promise.all([
     database.get('settings', 'username'),
     database.getAll('games'),
     database.getAll('analyses'),
     database.getAll('cards'),
+    database.getAll('repertoire'),
   ]);
-  return { username: username ?? null, games, analyses, cards };
+  return { username: username ?? null, games, analyses, cards, repertoire };
 }
 
-const STORES = ['games', 'analyses', 'cards', 'settings', 'outbox'] as const;
+const STORES = ['games', 'analyses', 'cards', 'repertoire', 'settings', 'outbox'] as const;
 type Transaction = IDBPTransaction<LuftDB, typeof STORES, 'readwrite'>;
 const keyOf = ({ kind, id, revision }: RecordKey): RecordKey => ({ kind, id, revision });
 
@@ -63,6 +72,8 @@ function put(tx: Transaction, record: SyncRecord): Promise<unknown> {
       return tx.objectStore('analyses').put(record.data);
     case 'card':
       return tx.objectStore('cards').put(record.data);
+    case 'repertoire':
+      return tx.objectStore('repertoire').put(record.data);
   }
 }
 
@@ -84,6 +95,10 @@ async function read(tx: Transaction, kind: Kind, id: string): Promise<SyncRecord
       const data = await tx.objectStore('cards').get(id);
       return data ? recordOf.card(data) : null;
     }
+    case 'repertoire': {
+      const data = await tx.objectStore('repertoire').get(id);
+      return data ? recordOf.repertoire(data) : null;
+    }
   }
 }
 
@@ -103,12 +118,14 @@ export async function replaceAll(data: {
   games: Game[];
   analyses: Analysis[];
   cards: Card[];
+  repertoire: Choice[];
 }) {
   const tx = await write();
-  const [games, analyses, cards, settings] = [
+  const [games, analyses, cards, repertoire, settings] = [
     tx.objectStore('games'),
     tx.objectStore('analyses'),
     tx.objectStore('cards'),
+    tx.objectStore('repertoire'),
     tx.objectStore('settings'),
   ];
   await Promise.all([
@@ -117,12 +134,11 @@ export async function replaceAll(data: {
     ...data.games.map((game) => games.put(game)),
     ...data.analyses.map((analysis) => analyses.put(analysis)),
     ...data.cards.map((card) => cards.put(card)),
+    ...data.repertoire.map((choice) => repertoire.put(choice)),
     ...(data.username ? [settings.put(data.username, 'username')] : []),
     tx.done,
   ]);
 }
-
-const POSITION = 'sync-position';
 
 /** Makes the next sync compare everything again. */
 export async function forgetAccount() {
@@ -140,7 +156,7 @@ export const syncStore: Omit<Local, 'merge'> & { merge: typeof merge } = {
     return owner === account ? Number(seq) : null;
   },
   async beginAccount(account) {
-    const { username, games, analyses, cards } = await loadAll();
+    const { username, games, analyses, cards, repertoire } = await loadAll();
     const tx = await write();
     const outbox = tx.objectStore('outbox');
     await Promise.all([
@@ -150,6 +166,7 @@ export const syncStore: Omit<Local, 'merge'> & { merge: typeof merge } = {
         ...games.map(recordOf.game),
         ...analyses.map(recordOf.analysis),
         ...cards.map(recordOf.card),
+        ...repertoire.map(recordOf.repertoire),
       ].map((record) => outbox.put(keyOf(record))),
       tx.objectStore('settings').put(`${account} 0`, POSITION),
       tx.done,

@@ -3,19 +3,25 @@
   import { app } from '../lib/state/app.svelte';
   import { LESSONS, type LessonEntry } from '../lib/theory/lessons';
   import { lineCard } from '../lib/theory/practice';
+  import { choiceId } from '../lib/theory/repertoire';
   import { gamesByLesson } from '../lib/theory/yours';
   import type { Color } from '../lib/types';
   import Board from '../lib/ui/Board.svelte';
   import { capitalize, count } from '../lib/ui/format';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
 
+  /** Enough games to call it an opening of yours. */
+  const OFTEN = 3;
   let color = $state<Color>('white');
 
   const reports = $derived(app.chosenReports.filter((report) => report.game.color === color));
   const played = $derived(gamesByLesson(reports));
   const openings = $derived(summarizeOpenings(reports));
+  const mine = $derived(
+    LESSONS.filter((lesson) => app.repertoire.includes(choiceId(lesson.id, color))),
+  );
   const lessons = $derived(
-    LESSONS.filter((lesson) => lesson.side === color)
+    LESSONS.filter((lesson) => lesson.side === color || mine.includes(lesson))
       .map((lesson) => ({
         lesson,
         games: played.get(lesson.id)?.length ?? 0,
@@ -23,12 +29,44 @@
       }))
       .sort((a, b) => b.games - a.games),
   );
+  const chosen = $derived(lessons.filter(({ lesson }) => mine.includes(lesson)));
+  const rest = $derived(lessons.filter(({ lesson }) => !mine.includes(lesson)));
+  /** Openings you already play a lot are the natural place to start. */
+  const suggested = $derived(rest.filter(({ games }) => games >= OFTEN).slice(0, 3));
 
   function learned({ id, lines }: LessonEntry) {
     return lines.filter((line) => (app.cards.get(lineCard(id, line, color))?.streak ?? 0) > 0)
       .length;
   }
 </script>
+
+{#snippet list(entries: typeof lessons)}
+  <ul class="lessons">
+    {#each entries as { lesson, games, learned } (lesson.id)}
+      <li>
+        <a href="#/openings/{lesson.id}">
+          <div class="board">
+            <Board
+              fen={lesson.fen}
+              orientation={lesson.side}
+              coordinates={false}
+              label="{lesson.name}, starting position"
+            />
+          </div>
+          <div>
+            <h3 class="display">{lesson.name}</h3>
+            <p>{lesson.tagline}</p>
+            <p class="soft">
+              {games > 0 ? `In ${count(games, 'game')} of yours. ` : ''}{learned > 0
+                ? `You know ${learned} of ${count(lesson.lines.length, 'line')}.`
+                : count(lesson.lines.length, 'line')}
+            </p>
+          </div>
+        </a>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 
 <header class="page-head">
   <h1>Learn an opening</h1>
@@ -46,31 +84,38 @@
 </header>
 
 <div class="sheet">
-  <ul class="lessons">
-    {#each lessons as { lesson, games, learned } (lesson.id)}
-      <li>
-        <a href="#/openings/{lesson.id}">
-          <div class="board">
-            <Board
-              fen={lesson.fen}
-              orientation={lesson.side}
-              coordinates={false}
-              label="{lesson.name}, starting position"
-            />
-          </div>
-          <div>
-            <h2>{lesson.name}</h2>
-            <p>{lesson.tagline}</p>
-            <p class="soft">
-              {games > 0 ? `In ${count(games, 'game')} of yours. ` : ''}{learned > 0
-                ? `You know ${learned} of ${count(lesson.lines.length, 'line')}.`
-                : count(lesson.lines.length, 'line')}
-            </p>
-          </div>
-        </a>
-      </li>
-    {/each}
-  </ul>
+  <section class="mine">
+    <h2>My repertoire with {capitalize(color)}</h2>
+    {#if chosen.length > 0}
+      {@render list(chosen)}
+      <a class="button primary" href="#/train/openings">Review your openings</a>
+    {:else}
+      <p>
+        Choose the openings you want to play, and their lines come up in your daily review.
+        {suggested.length > 0
+          ? 'You already play these:'
+          : 'Open one and tick the colour you play it with.'}
+      </p>
+    {/if}
+    {#if suggested.length > 0}
+      {#if chosen.length > 0}<p>You also play these a lot:</p>{/if}
+      <ul class="suggested">
+        {#each suggested as { lesson, games } (lesson.id)}
+          <li>
+            <button class="button" onclick={() => void app.choose(lesson.id, color, true)}>
+              Add {lesson.name}
+            </button>
+            <span class="soft">{count(games, 'game')}</span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+
+  <section>
+    <h2>{chosen.length > 0 ? 'More openings' : 'All openings'}</h2>
+    {@render list(rest)}
+  </section>
 
   {#if openings.length > 0}
     <section>
@@ -125,7 +170,7 @@
   .board {
     pointer-events: none;
   }
-  .lessons h2 {
+  .lessons h3 {
     margin-bottom: 0.4rem;
     font-size: 1.4rem;
   }
@@ -136,8 +181,30 @@
   .lessons p + p {
     margin-top: 0.4rem;
   }
-  section {
+  section + section {
     margin-top: 3.5rem;
+  }
+  .lessons {
+    margin-top: 1.25rem;
+  }
+  .mine {
+    display: grid;
+    gap: 1rem;
+    justify-items: start;
+  }
+  .mine .lessons {
+    width: 100%;
+    margin-top: 0;
+  }
+  .suggested {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+  }
+  .suggested li {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
   }
   table {
     width: 100%;

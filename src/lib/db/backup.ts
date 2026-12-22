@@ -43,6 +43,12 @@ export const CardSchema = v.object({
   due: v.number(),
 });
 
+export const ChoiceSchema = v.object({
+  id: v.pipe(v.string(), v.maxLength(60), v.regex(/^[a-z0-9-]+\/(white|black)$/)),
+  kept: v.boolean(),
+  changed: v.number(),
+});
+
 const BackupSchema = v.pipe(
   v.object({
     app: v.literal('luft'),
@@ -51,6 +57,8 @@ const BackupSchema = v.pipe(
     games: v.array(GameSchema),
     analyses: v.array(AnalysisSchema),
     cards: v.array(CardSchema),
+    // Backups from before 0.4 don't have it.
+    repertoire: v.optional(v.array(ChoiceSchema), []),
   }),
   v.check((backup) => {
     const moves = new Map(backup.games.map((game) => [game.id, game.moves.length]));

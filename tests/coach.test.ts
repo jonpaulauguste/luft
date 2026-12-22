@@ -91,9 +91,15 @@ describe('backups', () => {
       { gameId: game.id, version: 1, positions: game.moves.map(() => cp(0)).concat(cp(0)) },
     ],
     cards: [{ id: `${game.id}:4`, streak: 1, due: 5 }],
+    repertoire: [{ id: 'italian/white', kept: true, changed: 5 }],
   };
   it('reads back what it wrote', () => {
     expect(parseBackup(JSON.stringify(backup))).toEqual(backup);
+  });
+  it('still reads backups from before there was a repertoire', () => {
+    const { app, format, username, games, analyses, cards } = backup;
+    const older = { app, format, username, games, analyses, cards };
+    expect(parseBackup(JSON.stringify(older))).toEqual({ ...older, repertoire: [] });
   });
   it('rejects damaged or hostile files', () => {
     const damage = (changes: object) => parseBackup(JSON.stringify({ ...backup, ...changes }));

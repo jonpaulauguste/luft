@@ -7,7 +7,8 @@ import * as db from '../db/db';
 import type { Backup } from '../db/backup';
 import { recordOf, type SyncRecord } from '../sync/records';
 import { EnginePool } from '../engine/pool';
-import type { Analysis, Game } from '../types';
+import { choiceId, type Choice } from '../theory/repertoire';
+import type { Analysis, Color, Game } from '../types';
 import { nextToAnalyze } from './queue';
 import { speeds } from './speeds.svelte';
 
@@ -36,6 +37,14 @@ class App {
   analyses = $state.raw<Map<string, Analysis>>(new Map());
   reports = $state.raw<Map<string, GameReport>>(new Map());
   cards = $state.raw<Map<string, Card>>(new Map());
+  #choices = $state.raw<Map<string, Choice>>(new Map());
+  /** The openings you've chosen to play, as "italian/white", in the order you added them. */
+  repertoire = $derived(
+    [...this.#choices.values()]
+      .filter((choice) => choice.kept)
+      .sort((a, b) => a.changed - b.changed)
+      .map((choice) => choice.id),
+  );
 
   syncing = $state(false);
   syncError = $state<string | null>(null);
@@ -87,11 +96,13 @@ class App {
     const games: Game[] = [];
     const analyses = new Map(this.analyses);
     const cards = new Map(this.cards);
+    const choices = new Map(this.#choices);
     for (const record of records) {
       if (record.kind === 'username') this.username = record.data;
       else if (record.kind === 'game') games.push(record.data);
       else if (record.kind === 'analysis') analyses.set(record.id, record.data);
-      else cards.set(record.id, record.data);
+      else if (record.kind === 'card') cards.set(record.id, record.data);
+      else choices.set(record.id, record.data);
     }
     if (games.length > 0) this.games = [...this.games, ...games].sort(byNewest);
     const byId = new Map(this.games.map((game) => [game.id, game]));
@@ -105,6 +116,7 @@ class App {
     this.analyses = analyses;
     this.reports = reports;
     this.cards = cards;
+    this.#choices = choices;
   }
 
   async #save(records: SyncRecord[]) {
@@ -133,6 +145,7 @@ class App {
     this.analyses = analyses;
     this.reports = reports;
     this.cards = new Map(data.cards.map((card) => [card.id, card]));
+    this.#choices = new Map(data.repertoire.map((choice) => [choice.id, choice]));
     this.reachedStart = false;
   }
 
@@ -251,6 +264,12 @@ class App {
     await this.#save([recordOf.card(card)]);
   }
 
+  async choose(lesson: string, side: Color, kept: boolean) {
+    const choice = { id: choiceId(lesson, side), kept, changed: Date.now() };
+    this.#choices = new Map(this.#choices).set(choice.id, choice);
+    await this.#save([recordOf.repertoire(choice)]);
+  }
+
   backup(): Backup | null {
     if (!this.username) return null;
     return {
@@ -260,19 +279,21 @@ class App {
       games: this.games,
       analyses: [...this.analyses.values()],
       cards: [...this.cards.values()],
+      repertoire: [...this.#choices.values()],
     };
   }
 
-  async restore({ username, games, analyses, cards }: Backup) {
-    await db.replaceAll({ username, games, analyses, cards });
-    await this.#adopt({ username, games, analyses, cards });
+  async restore({ username, games, analyses, cards, repertoire }: Backup) {
+    const data = { username, games, analyses, cards, repertoire };
+    await db.replaceAll(data);
+    await this.#adopt(data);
     this.onsaved();
     this.#stopEngines();
     void this.#analyzeAll();
   }
 
   async removeEverything() {
-    const empty = { username: null, games: [], analyses: [], cards: [] };
+    const empty = { username: null, games: [], analyses: [], cards: [], repertoire: [] };
     await db.replaceAll(empty);
     await this.#adopt(empty);
     this.#stopEngines();
