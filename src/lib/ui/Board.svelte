@@ -171,4 +171,9 @@
     outline: 4px solid var(--luft);
     outline-offset: -4px;
   }
+  @media (max-width: 640px) {
+    .holder {
+      border-radius: 0;
+    }
+  }
 </style>

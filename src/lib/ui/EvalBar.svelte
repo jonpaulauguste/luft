@@ -21,7 +21,7 @@
     role="img"
     aria-label={evaluation ? `Evaluation: ${describeScore(evaluation)}` : 'Evaluating'}
   >
-    <div class="white" style:transform="scaleY({white / 100})"></div>
+    <div class="white" style:--share={white / 100}></div>
     {#if evaluation}
       <span class={{ low: whiteAhead === (orientation === 'white'), dark: whiteAhead }}>
         {formatScore(evaluation)}
@@ -48,6 +48,7 @@
     position: absolute;
     inset: 0;
     background: #ffffff;
+    transform: scaleY(var(--share));
     transform-origin: bottom;
     transition: transform 350ms cubic-bezier(0.2, 0.9, 0.3, 1);
   }
@@ -73,5 +74,27 @@
   }
   .dark {
     color: #1b1033;
+  }
+  /* On a phone it lies above the board, with your side on the left. */
+  @media (max-width: 640px) {
+    .bar {
+      border-width: 2px 0;
+      border-radius: 0;
+    }
+    .white {
+      transform: scaleX(var(--share));
+      transform-origin: left;
+    }
+    .flipped .white {
+      transform-origin: right;
+    }
+    span {
+      inset: 0 0.6rem;
+      line-height: 1.25rem;
+      text-align: right;
+    }
+    .low {
+      text-align: left;
+    }
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from './lib/state/app.svelte';
   import { sync } from './lib/state/sync.svelte';
+  import { menu } from './lib/state/menu.svelte';
   import { router } from './lib/state/router.svelte';
   import Nav from './lib/ui/Nav.svelte';
   import Connect from './routes/Connect.svelte';
@@ -64,7 +65,7 @@
   >
     Skip to content
   </a>
-  <div class="frame">
+  <div class={{ frame: true, pinned: menu.pinned }}>
     <Nav current={section} />
     <main id="main" tabindex="-1">
       {#if route.page === 'review'}
@@ -122,8 +123,11 @@
   .frame {
     --gutter: clamp(1rem, 4vw, 3.5rem);
     display: grid;
-    grid-template-columns: 12.5rem minmax(0, 1fr);
+    grid-template-columns: 4.5rem minmax(0, 1fr);
     min-height: 100dvh;
+  }
+  .pinned {
+    grid-template-columns: 12.5rem minmax(0, 1fr);
   }
   .frame main {
     display: flex;
@@ -133,6 +137,7 @@
   }
   @media (max-width: 800px) {
     .frame {
+      grid-template-rows: auto 1fr;
       grid-template-columns: minmax(0, 1fr);
     }
   }

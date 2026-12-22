@@ -57,6 +57,8 @@
 
 <style>
   .area {
+    /* Keeps the pieces below the menu. */
+    isolation: isolate;
     display: grid;
     grid-template-columns: 2.1rem minmax(0, 1fr);
     gap: 0.6rem;
@@ -64,10 +66,16 @@
   .bare {
     grid-template-columns: minmax(0, 1fr);
   }
-  @media (max-width: 500px) {
-    .area:not(.bare) {
-      grid-template-columns: 1.75rem minmax(0, 1fr);
-      gap: 0.4rem;
+  /* The board gets the whole width of a phone. */
+  @media (max-width: 640px) {
+    .area {
+      grid-template-rows: 1.5rem auto;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      margin-inline: calc(-1 * var(--gutter));
+    }
+    .bare {
+      grid-template-rows: auto;
     }
   }
 </style>

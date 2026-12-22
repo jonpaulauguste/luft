@@ -1,6 +1,6 @@
 <script lang="ts">
   interface Props {
-    size?: 'normal' | 'large';
+    size?: 'small' | 'normal' | 'large';
   }
   const { size = 'normal' }: Props = $props();
 </script>
@@ -27,6 +27,9 @@
     color: var(--on-luft);
     font-size: 2.5rem;
     line-height: 1;
+  }
+  .small {
+    font-size: 2.1rem;
   }
   .large {
     font-size: clamp(3rem, 6vw, 4.25rem);

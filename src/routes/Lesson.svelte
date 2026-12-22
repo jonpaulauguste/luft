@@ -84,7 +84,7 @@
             checked={app.repertoire.includes(choiceId(id, side))}
             onchange={(event) => void app.choose(id, side, event.currentTarget.checked)}
           />
-          I play this with {capitalize(side)}
+          <span><span class="long">I play this with</span>{' '}{capitalize(side)}</span>
         </label>
       {/each}
     </fieldset>
@@ -358,7 +358,8 @@
       font-size: 0.9375rem;
       white-space: nowrap;
     }
-    .unit {
+    .unit,
+    .long {
       position: absolute;
       width: 1px;
       height: 1px;
