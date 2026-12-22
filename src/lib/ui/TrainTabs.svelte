@@ -19,9 +19,4 @@
   .chip {
     text-decoration: none;
   }
-  .chip[aria-current] {
-    border-color: var(--on-page);
-    background: var(--on-page);
-    color: var(--page);
-  }
 </style>

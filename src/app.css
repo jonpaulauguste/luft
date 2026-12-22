@@ -17,9 +17,14 @@
   --ink: light-dark(#1b1033, #f4f0ff);
   --ink-soft: light-dark(#5a5075, #b8aed2);
   --line: light-dark(#d5cdec, #3d305c);
-  /* Luft yellow. In the frame it's only for the logo, on the sheet it marks where you are. */
+  /*
+   * The logo's yellow and orange. Yellow is the pawn's tile: the main thing to press,
+   * and where you are on the sheet. Orange is the square it stands on: whatever you
+   * can press or are looking at stands on an edge, and the important ones on orange.
+   */
   --luft: #ffd02b;
   --on-luft: #1b1033;
+  --base: #ff7a1a;
 
   /* Verdicts: as text on the sheet, then as a fill with its own text colour. */
   --good: light-dark(#0a7a41, #5fe39a);
@@ -53,6 +58,8 @@
 }
 body {
   margin: 0;
+  /* Clear of a phone's camera when it's held sideways. */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--page);
   color: var(--on-page);
 }
@@ -107,6 +114,7 @@ select {
 }
 
 .button {
+  --edge: color-mix(in srgb, var(--raised) 78%, var(--ink));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -114,27 +122,33 @@ select {
   padding: 0.5rem 1.2rem;
   border: 0;
   border-radius: var(--radius);
+  box-shadow: 0 0.2rem 0 var(--edge);
   background: var(--raised);
   color: var(--ink);
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 90ms;
+  transition:
+    transform 90ms,
+    box-shadow 90ms;
 }
 .button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--raised) 85%, var(--ink));
 }
 .button:active:not(:disabled) {
-  transform: scale(0.95);
+  box-shadow: 0 0 0 var(--edge);
+  transform: translateY(0.2rem);
 }
 .button.primary {
-  background: var(--accent);
-  color: var(--on-accent);
+  --edge: var(--base);
+  background: var(--luft);
+  color: var(--on-luft);
 }
 .button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  background: color-mix(in srgb, var(--luft) 80%, #ffffff);
 }
 .button.danger {
+  --edge: color-mix(in srgb, var(--blunder-fill) 65%, #000000);
   background: var(--blunder-fill);
   color: #ffffff;
 }
@@ -143,6 +157,7 @@ select {
 }
 /* On the page colour the button takes that colour's own contrast. */
 .page-head .button {
+  --edge: color-mix(in srgb, var(--on-page) 60%, var(--page));
   background: var(--on-page);
   color: var(--page);
 }
@@ -241,6 +256,13 @@ select {
 .chip:has(:checked) {
   border-color: var(--on-page);
   background: var(--on-page);
+  color: var(--page);
+}
+/* A tab you're on stands on the logo's orange square. */
+.chip[aria-current] {
+  border-color: var(--on-page);
+  background: var(--on-page);
+  box-shadow: 0 0.2rem 0 var(--base);
   color: var(--page);
 }
 .chip:has(:disabled) {

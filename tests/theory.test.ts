@@ -5,7 +5,8 @@ import { reportOn } from '../src/lib/analysis/insights';
 import { replay } from '../src/lib/analysis/position';
 import { nextCard, type Card } from '../src/lib/coach/training';
 import { LESSONS, lessonsIn, type Lesson } from '../src/lib/theory/lessons';
-import { judgeAnswer, lineCard, nextLine, upTo } from '../src/lib/theory/practice';
+import { findTheory } from '../src/lib/theory/follow';
+import { chosenInstead, lineCard, nextLine, upTo } from '../src/lib/theory/practice';
 import { planReview, subjectsFor, weakSpots } from '../src/lib/theory/review';
 import { taughtIn, yourRecord } from '../src/lib/theory/yours';
 import type { Game } from '../src/lib/types';
@@ -37,6 +38,7 @@ describe('the lessons', () => {
         source.lines[i]!.moves.map((move) => move.uci),
       );
       expect(lessonsIn(played!.fens)).toContainEqual(entry);
+      if (i === 0) expect(played!.fens[entry.path.length]).toBe(entry.fen);
       const theory = line.moves.slice(0, line.shared);
       if (!line.trap) for (const move of theory) expect(move.games).toBeGreaterThanOrEqual(5);
       expect(line.shared).toBe(source.lines[i]!.shared);
@@ -68,10 +70,8 @@ describe('lines that follow one game', () => {
     const last = line.moves.length - 1;
     const taught = [...taughtIn(italian).values()].flatMap((moves) => [...moves.values()]);
     for (const { line: from, ply } of taught) expect(ply).toBeLessThan(from.shared);
-    // So a different move there is for the engine to judge.
-    expect(judgeAnswer(italian.lines, line, last, { uci: 'a1a2', san: 'Ra2' })).toEqual({
-      kind: 'wrong',
-    });
+    // So any other move there is for the engine to judge.
+    expect(chosenInstead(line.moves[last]!, 'Ra2')).toBe(0);
   });
 });
 
@@ -81,14 +81,39 @@ describe('practising a line', () => {
     expect(upTo(slow!, 10)).toHaveLength(20);
     expect(upTo(slow!, 25)).toHaveLength(slow!.moves.length);
   });
-  it('tells a miss from a good move that belongs elsewhere', () => {
-    const judge = (ply: number, uci: string, san: string) =>
-      judgeAnswer(italian.lines, slow!, ply, { uci, san });
-    const fork = slow!.moves.findIndex((move) => move.san === 'd3');
-    expect(judge(fork, 'd2d3', 'd3')).toEqual({ kind: 'right' });
-    expect(judge(fork, 'd2d4', 'd4')).toEqual({ kind: 'other-line', name: centre!.name });
-    expect(judge(0, 'd2d4', 'd4')).toMatchObject({ kind: 'playable' });
-    expect(judge(0, 'a2a4', 'a4')).toEqual({ kind: 'wrong' });
+  it('knows which other moves strong players often choose', () => {
+    expect(chosenInstead(slow!.moves[0]!, 'd4')).toBeGreaterThan(0);
+    expect(chosenInstead(slow!.moves[0]!, 'a4')).toBe(0);
+    expect(chosenInstead({}, 'a4')).toBe(0);
+  });
+  describe('following your moves', () => {
+    const load = (id: string) => Promise.resolve(read(id));
+    const steps = (sans: string) => {
+      const ucis = uciMoves(sans);
+      return replay(ucis)!.moves.map(({ uci, san }) => ({ uci, san }));
+    };
+    const follow = async (id: string, sans: string, side: 'white' | 'black') => {
+      const found = await findTheory(read(id), steps(sans), side, load);
+      return found && [found.lesson.id, found.line.name, found.moves[steps(sans).length]!.san];
+    };
+    it('moves to a sibling line', async () => {
+      const [id, name] = (await follow('italian', 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4', 'white'))!;
+      expect([id, name]).toEqual(['italian', centre!.name]);
+    });
+    it('moves to another opening for the same side', async () => {
+      const [id, , next] = (await follow('kings-indian', 'd4 Nf6 c4 e6', 'black'))!;
+      expect([id, next]).toEqual(['nimzo-indian', 'Nc3']);
+    });
+    it('recognises a position reached by other moves', async () => {
+      const [id] = (await follow('italian', 'e4 e5 Bc4 Nc6 Nf3', 'white'))!;
+      expect(id).toBe('italian');
+    });
+    it('says so when no lesson covers it', async () => {
+      expect(await follow('kings-indian', 'd4 Nf6 c4 h6', 'black')).toBeNull();
+      const offline = () => Promise.reject(new Error('offline'));
+      const e6 = steps('d4 Nf6 c4 e6');
+      expect(await findTheory(read('kings-indian'), e6, 'black', offline)).toBeNull();
+    });
   });
   it('asks for due lines first, then new ones, and never a trap', () => {
     const cards = new Map<string, Card>();

@@ -2,9 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="A personal chess coach that learns from your own games." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <!-- The site can sit behind a login, which only lets the request through with its cookies. -->
+    <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
+    <meta name="apple-mobile-web-app-title" content="Luft" />
+    <meta name="theme-color" content="#6a35f0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#4a1fc0" media="(prefers-color-scheme: dark)" />
     <title>Luft</title>
   </head>
   <body>

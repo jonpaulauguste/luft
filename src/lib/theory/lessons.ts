@@ -71,6 +71,8 @@ export interface LessonEntry {
   tagline: string;
   /** The position it's about. */
   fen: string;
+  /** The main line's moves up to that position. */
+  path: string[];
   /** Keys of the positions that mark the opening. */
   keys: string[];
   /** Lines you can practise. */
@@ -85,6 +87,13 @@ export function lessonsIn(fens: string[]): LessonEntry[] {
   const found = fens.slice(0, 16).map((fen) => byKey.get(positionKey(fen)));
   return [...new Set(found.filter((lesson) => lesson !== undefined))];
 }
+
+/** Openings for the same side that begin with exactly these moves. */
+export const openingsAfter = (moves: string[], side: Color): LessonEntry[] =>
+  LESSONS.filter(
+    ({ side: theirs, path }) =>
+      theirs === side && path.length >= moves.length && moves.every((move, i) => move === path[i]),
+  );
 
 const loading = new Map<string, Promise<Lesson>>();
 

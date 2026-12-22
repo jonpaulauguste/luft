@@ -173,8 +173,11 @@ for (const lesson of lessons) {
   };
   const json = JSON.stringify(baked);
   await writeFile(new URL(`${id}.json`, OUT), json);
+  const main = lines[0]!.moves.map((move) => move.uci);
+  const path = main.slice(0, replay(main)!.fens.indexOf(lesson.starts[0]!));
+  if (path.length === 0) throw new Error(`${id}: the first line misses the opening’s position`);
   index.push({
-    ...{ id, name, side, tagline, fen: lesson.starts[0]!, keys: startKeys },
+    ...{ id, name, side, tagline, fen: lesson.starts[0]!, path, keys: startKeys },
     lines: lines.filter((line) => !line.trap).map((line) => line.id),
   });
   const depth = Math.max(...lines.map((line) => Math.ceil(line.moves.length / 2)));

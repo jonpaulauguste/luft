@@ -5,6 +5,7 @@
     "side": "white",
     "tagline": "Quick development and pressure on f7, then a slow build-up in the centre.",
     "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+    "path": ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4"],
     "keys": ["1x0fhsmozpo"],
     "lines": [
       "main-line-the-slow-italian",
@@ -21,6 +22,7 @@
     "side": "white",
     "tagline": "Long-term pressure on e5. The most trusted way to play for a win after 1.e4 e5.",
     "fen": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+    "path": ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"],
     "keys": ["1z2mex98r9i"],
     "lines": [
       "main-line-8-a4",
@@ -40,6 +42,7 @@
     "side": "white",
     "tagline": "Opens the centre on move three and gets straight to active play.",
     "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3",
+    "path": ["e2e4", "e7e5", "g1f3", "b8c6", "d2d4"],
     "keys": ["yhdfsfc4cf"],
     "lines": [
       "main-line-5-nxc6-and-6-e5",
@@ -55,6 +58,7 @@
     "side": "white",
     "tagline": "Holds back the king’s knight so the f-pawn can join the attack.",
     "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq - 1 2",
+    "path": ["e2e4", "e7e5", "b1c3"],
     "keys": ["pva7y6k1g"],
     "lines": ["main-line-the-vienna-gambit", "the-quiet-3-g3", "3-bc4", "3-g3-with-bc5"]
   },
@@ -64,6 +68,7 @@
     "side": "white",
     "tagline": "Offers a wing pawn to win the centre. Solid, and rich in clear plans.",
     "fen": "rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2",
+    "path": ["d2d4", "d7d5", "c2c4"],
     "keys": ["1wz0gmcrpwk"],
     "lines": [
       "main-line-the-exchange-variation",
@@ -82,6 +87,7 @@
     "side": "white",
     "tagline": "The same solid set-up against nearly everything. Easy to learn and hard to crack.",
     "fen": "rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 1 2",
+    "path": ["d2d4", "d7d5", "c1f4"],
     "keys": ["7fa84xbrl3", "91va36y2o1", "swh3g4i06d", "19ez22emqer", "25ysr4mh1xk"],
     "lines": [
       "main-line-c5-and-e6",
@@ -97,6 +103,7 @@
     "side": "white",
     "tagline": "A bishop on g2 that presses on the queenside all game. A top-level favourite.",
     "fen": "rnbqkb1r/pppp1ppp/4pn2/8/2PP4/6P1/PP2PP1P/RNBQKBNR b KQkq - 0 3",
+    "path": ["d2d4", "g8f6", "c2c4", "e7e6", "g2g3"],
     "keys": ["m429ry57c7"],
     "lines": [
       "main-line-the-open-catalan",
@@ -112,6 +119,7 @@
     "side": "white",
     "tagline": "Controls d5 from the side and keeps your plans hidden.",
     "fen": "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - 0 1",
+    "path": ["c2c4"],
     "keys": ["qmjelxuyzs"],
     "lines": [
       "main-line-the-reversed-dragon",
@@ -128,6 +136,7 @@
     "side": "black",
     "tagline": "The most ambitious answer to 1.e4. Unbalanced from the start, with chances for both sides.",
     "fen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+    "path": ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"],
     "keys": ["28vkydvwgmq"],
     "lines": [
       "main-line-the-english-attack",
@@ -144,6 +153,7 @@
     "side": "black",
     "tagline": "Active pieces in return for a hole on d5. Used at world championship level.",
     "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+    "path": ["e2e4", "c7c5", "g1f3", "b8c6"],
     "keys": ["24smly6meo4"],
     "lines": [
       "main-line-7-bg5-and-9-nd5",
@@ -159,6 +169,7 @@
     "side": "black",
     "tagline": "A bishop on g7, castling on opposite sides, and a race to the kings.",
     "fen": "rnbqkb1r/pp2pp1p/3p1np1/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+    "path": ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "g7g6"],
     "keys": ["2f6rssbh7p1", "1ejtbm54lpa"],
     "lines": [
       "main-line-9-o-o-o-d5",
@@ -176,6 +187,7 @@
     "side": "black",
     "tagline": "A solid wall, then a counter-attack on White’s centre with ...c5.",
     "fen": "rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+    "path": ["e2e4", "e7e6"],
     "keys": ["1nv2j0vmxrx"],
     "lines": [
       "main-line-the-steinitz-with-4-e5",
@@ -194,6 +206,7 @@
     "side": "black",
     "tagline": "As solid as the French, but the bishop gets out. Great for steady players.",
     "fen": "rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+    "path": ["e2e4", "c7c6"],
     "keys": ["fzprtuw2ub"],
     "lines": [
       "main-line-the-advance",
@@ -212,6 +225,7 @@
     "side": "black",
     "tagline": "Challenges e4 on move one. Little theory, and you choose the type of game.",
     "fen": "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+    "path": ["e2e4", "d7d5"],
     "keys": ["2eln9782heu"],
     "lines": ["main-line-3-qa5", "3-qd6", "3-qd8", "2-nf6"]
   },
@@ -221,6 +235,7 @@
     "side": "black",
     "tagline": "Counter-attacks e4 instead of defending e5. Very solid at every level.",
     "fen": "rnbqkb1r/pppp1ppp/5n2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+    "path": ["e2e4", "e7e5", "g1f3", "g8f6"],
     "keys": ["10z282nezod"],
     "lines": [
       "main-line-5-d4",
@@ -236,6 +251,7 @@
     "side": "black",
     "tagline": "Defends d5 with a pawn and keeps the bishop free. Solid and dependable.",
     "fen": "rnbqkbnr/pp2pppp/2p5/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3",
+    "path": ["d2d4", "d7d5", "c2c4", "c7c6"],
     "keys": ["sq828qpq6w"],
     "lines": [
       "main-line-4-nc3-dxc4-and-6-ne5",
@@ -252,6 +268,7 @@
     "side": "black",
     "tagline": "Compact at first, then it explodes. Black can take on c4 and hold it with ...b5.",
     "fen": "rnbqkb1r/pp3ppp/2p1pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5",
+    "path": ["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6"],
     "keys": ["k1wxgx22ag"],
     "lines": [
       "main-line-6-qc2",
@@ -268,6 +285,7 @@
     "side": "black",
     "tagline": "Give White the centre, then attack it, and often the king too.",
     "fen": "rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N5/PP3PPP/R1BQKBNR w KQkq - 0 5",
+    "path": ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6"],
     "keys": ["1u15ebglzh4", "21x7vw3pggx"],
     "lines": [
       "main-line-the-bayonet-attack",
@@ -286,6 +304,7 @@
     "side": "black",
     "tagline": "Pins the knight that wants e4. Flexible, respected and rich in ideas.",
     "fen": "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4",
+    "path": ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4"],
     "keys": ["pv02dayadb"],
     "lines": [
       "main-line-4-e3-with-5-bd2",
@@ -303,6 +322,7 @@
     "side": "black",
     "tagline": "Invite White to build a big centre, then attack it with everything.",
     "fen": "rnbqkb1r/ppp1pp1p/5np1/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 0 4",
+    "path": ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "d7d5"],
     "keys": ["1132c98taaz"],
     "lines": [
       "main-line-the-exchange-with-8-bb5",

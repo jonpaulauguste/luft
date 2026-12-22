@@ -1,20 +1,14 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { THRESHOLDS } from '../analysis/judge';
-  import { moveToSan, replay } from '../analysis/position';
+  import { finalEvaluation, moveToSan, replay } from '../analysis/position';
   import { nextCard } from '../coach/training';
   import { Scales } from '../engine/weigh';
   import { app } from '../state/app.svelte';
   import { Explorer } from '../state/explorer.svelte';
+  import { findTheory, type Course, type Step } from '../theory/follow';
   import type { Lesson, LessonLine } from '../theory/lessons';
-  import {
-    judgeAnswer,
-    lineCard,
-    nextLine,
-    upTo,
-    type Answer,
-    type Depth,
-  } from '../theory/practice';
+  import { chosenInstead, lineCard, nextLine, upTo, type Depth } from '../theory/practice';
   import type { Color } from '../types';
   import AnalysisBoard from './AnalysisBoard.svelte';
   import EngineLines from './EngineLines.svelte';
@@ -36,109 +30,220 @@
   const REPLY_MS = 500;
 
   let side = $state<Color>(untrack(() => only?.side ?? lesson.side));
-  const cardFor = (candidate: LessonLine) => app.cards.get(lineCard(lesson.id, candidate.id, side));
+  /** The lesson on the board. Your moves can lead into another opening. */
+  let here = $state.raw(untrack(() => lesson));
+  const cardFor = (candidate: LessonLine) => app.cards.get(lineCard(here.id, candidate.id, side));
 
-  let line = $state.raw(untrack(() => only?.line ?? nextLine(lesson.lines, cardFor, Date.now())));
+  let line = $state.raw(untrack(() => only?.line ?? nextLine(here.lines, cardFor, Date.now())));
   const isNew = untrack(() => !cardFor(line));
+  /** The moves played, then what the line still has in store. */
+  let course = $state.raw<Step[]>(untrack(() => upTo(line, depth)));
   let at = $state(0);
-  let tried = $state.raw<{ san: string; answer: Answer } | null>(null);
+  /** Past what the lessons cover, so the engine answers your moves. */
+  let free = $state(false);
+  /** The engine's choice for you, once you're past the lessons. */
+  let hint = $state.raw<Step | null>(null);
+  /** Where you last left a line, to be able to go back. */
+  let left = $state.raw<{
+    lesson: Lesson;
+    line: LessonLine;
+    course: Step[];
+    at: number;
+    san: string;
+  } | null>(null);
+  /** What to say about the move you just made. */
+  let news = $state.raw<{ ply: number; title: string; text: string } | null>(null);
+  /** A move that gives too much away. */
+  let wrong = $state<string | null>(null);
   /** The answer is on the board, after a miss or because you asked. */
   let shown = $state(false);
-  let missed = $state.raw<number[]>([]);
+  let missed = $state.raw<{ ply: number; move: Step; free: boolean }[]>([]);
   /** The move the engine is looking at. */
   let checking = $state<string | null>(null);
   let failed = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Goes up whenever the board changes course, so answers to older questions are dropped. */
+  let run = 0;
   const scales = new Scales();
   onDestroy(() => {
+    run += 1;
     clearTimeout(timer);
     scales.stop();
   });
 
-  const moves = $derived(upTo(line, depth));
-  const played = $derived(replay(moves.map((move) => move.uci))!);
-  const done = $derived(at === moves.length);
+  const practisable = $derived(here.lines.filter(({ trap }) => !trap));
+  const played = $derived(replay(course.map((move) => move.uci))!);
+  const fen = $derived(played.fens[at]!);
+  const total = $derived(free ? depth * 2 : course.length);
+  const done = $derived(at >= total || (free && finalEvaluation(fen) !== null));
   const yourTurn = $derived(!done && (at % 2 === 0) === (side === 'white'));
-  const expected = $derived(moves[at]);
-  /** Past the shared theory, where the moves come from one game. */
-  const inGame = $derived(at >= line.shared && !done);
+  const expected = $derived(free ? hint : course[at]);
   /** Your last move, whose idea is worth reading while the board replies. */
   const lastYours = $derived.by(() => {
     const ply = yourTurn || done ? at - 1 : at;
     const yours = (ply % 2 === 0) === (side === 'white') ? ply : ply - 1;
     return yours >= 0 && yours < at ? yours : null;
   });
-  const reply = $derived(yourTurn && at > 0 ? moves[at - 1]! : null);
+  const reply = $derived(yourTurn && at > 0 ? course[at - 1]! : null);
+  const fresh = $derived(news && !shown && news.ply === at - (yourTurn ? 2 : 1) ? news : null);
 
-  const explorer = new Explorer(() => ({ fen: played.fens[at]!, you: side, open: done }));
+  const explorer = new Explorer(() => ({ fen, you: side, open: done }));
 
-  function answerBack() {
+  function clear() {
+    run += 1;
     clearTimeout(timer);
-    if (yourTurn || done) return;
-    timer = setTimeout(() => {
-      at += 1;
-      finishIfDone();
-    }, REPLY_MS);
+    explorer.leave();
+    wrong = checking = hint = null;
+    shown = failed = false;
   }
   function begin(next: LessonLine) {
-    explorer.leave();
+    clear();
     line = next;
+    course = upTo(next, depth);
     at = 0;
-    tried = null;
-    shown = failed = false;
-    checking = null;
+    free = false;
+    left = news = null;
     missed = [];
+    answerBack();
+  }
+  /** Back to the position where you left the line. */
+  function goBack() {
+    if (!left) return;
+    clear();
+    ({ lesson: here, line, course, at } = left);
+    missed = missed.filter(({ ply }) => ply <= at);
+    free = false;
+    left = news = null;
+  }
+
+  /** The board's move, or what you could play if it's your turn. */
+  function answerBack() {
+    clearTimeout(timer);
+    if (done) return finish();
+    if (yourTurn) {
+      if (free) void findHint();
+    } else if (free) {
+      void improvise();
+    } else {
+      timer = setTimeout(() => {
+        at += 1;
+        if (done) finish();
+      }, REPLY_MS);
+    }
+  }
+  async function stepFrom(position: string): Promise<Step> {
+    const uci = (await scales.look(position)).line[0]!;
+    return { uci, san: moveToSan(position, uci)! };
+  }
+  /** Failing isn't a problem yet: your next move asks again. */
+  async function findHint() {
+    const asked = run;
+    const found = await stepFrom(fen).catch(() => null);
+    if (run === asked) hint = found;
+  }
+  async function improvise() {
+    const asked = run;
+    failed = false;
+    try {
+      const [move] = await Promise.all([
+        stepFrom(fen),
+        new Promise((resolve) => setTimeout(resolve, REPLY_MS)),
+      ]);
+      const moves = [...course, move];
+      const theory = await findTheory(here, moves, side);
+      if (run !== asked) return;
+      take(theory, moves);
+    } catch {
+      failed = run === asked;
+    }
+  }
+  /** Puts these moves on the board, and goes on with theory where there is any. */
+  function take(theory: Course | null, moves: Step[]) {
+    clear();
+    free = !theory;
+    if (theory) {
+      ({ lesson: here, line } = theory);
+      course = theory.moves.slice(0, depth * 2);
+    } else {
+      course = moves;
+    }
+    at = moves.length;
     answerBack();
   }
   untrack(answerBack);
 
-  function finishIfDone() {
-    if (!done) return;
-    const id = lineCard(lesson.id, line.id, side);
+  function finish() {
+    const [target, from] = free && left ? [left.line, left.lesson] : [line, here];
+    // Leaving a line on a good move is neither a pass nor a miss.
+    if (free && !missed.some((miss) => !miss.free)) return;
+    const id = lineCard(from.id, target.id, side);
     void app.saveCard(nextCard(id, app.cards.get(id), missed.length === 0, Date.now()));
   }
-  function miss() {
-    if (!missed.includes(at)) missed = [...missed, at];
+  function miss(move: Step) {
+    if (!missed.some(({ ply }) => ply === at)) missed = [...missed, { ply: at, move, free }];
     shown = true;
   }
-  function answer(uci: string) {
+  async function answer(uci: string) {
     if (done) return explorer.play(uci);
     if (!yourTurn || checking) return;
     failed = false;
-    const san = moveToSan(played.fens[at]!, uci)!;
-    const verdict = judgeAnswer(lesson.lines, line, at, { uci, san });
-    if (verdict.kind === 'right') {
-      tried = null;
+    if (!free && uci === course[at]!.uci) {
+      wrong = null;
       shown = false;
       at += 1;
-      finishIfDone();
-      answerBack();
-      return;
+      return answerBack();
     }
-    if (verdict.kind === 'wrong' && inGame && !shown) return void compare(uci, san);
-    tried = { san, answer: verdict };
-    if (verdict.kind === 'wrong') miss();
-  }
-  /** One game's move isn't the only good one, so let the engine compare yours with it. */
-  async function compare(uci: string, san: string) {
-    const [asked, ply, fen] = [line, at, played.fens[at]!];
+    const asked = run;
+    const position = fen;
+    const san = moveToSan(position, uci)!;
     checking = san;
-    tried = null;
+    wrong = null;
     try {
-      const theirs = await scales.chanceAfter(fen, moves[ply]!.uci);
-      const yours = await scales.chanceAfter(fen, uci);
-      if (line !== asked || at !== ply) return;
-      const sound = theirs - yours < THRESHOLDS.inaccuracy;
-      tried = { san, answer: { kind: sound ? 'sound' : 'wrong' } };
-      if (sound) shown = true;
-      else miss();
+      const moves = [...course.slice(0, at), { uci, san }];
+      const theory = await findTheory(here, moves, side);
+      if (run !== asked) return;
+      if (theory) return leave(theory, moves, ...welcome(theory, san));
+
+      const best = expected ?? (await stepFrom(position));
+      const games = free ? 0 : chosenInstead(best, san);
+      let fine = games > 0 || uci === best.uci;
+      if (!fine) {
+        const theirs = await scales.chanceAfter(position, best.uci);
+        const yours = await scales.chanceAfter(position, uci);
+        fine = theirs - yours < THRESHOLDS.inaccuracy;
+      }
+      if (run !== asked) return;
+      if (fine) {
+        const why = games > 0 ? `Strong players chose it in ${count(games, 'game')}. ` : '';
+        leave(
+          null,
+          moves,
+          free ? `${san} is a good move` : `${san} is fine too`,
+          free ? '' : `${why}You’re off the line now, so the board answers whatever you play.`,
+        );
+      } else {
+        if (free) hint = best;
+        wrong = san;
+        miss(best);
+      }
     } catch {
-      failed = line === asked && at === ply;
+      failed = run === asked;
     } finally {
-      checking = null;
+      if (run === asked) checking = null;
     }
   }
-  const another = () => begin(nextLine(lesson.lines, cardFor, Date.now(), line.id));
+  function welcome({ lesson: to, line: next }: Course, san: string): [string, string] {
+    if (to.id !== here.id)
+      return [`${san} is the ${to.name}`, `You’re now playing “${next.name}”.`];
+    if (free) return ['Back in theory', `You’ve reached “${next.name}”.`];
+    return [`${san} is another line`, `You’re now playing “${next.name}”.`];
+  }
+  function leave(theory: Course | null, moves: Step[], title: string, text: string) {
+    if (!free) left = { lesson: here, line, course, at, san: moves[at]!.san };
+    news = { ply: at, title, text };
+    take(theory, moves);
+  }
+  const another = () => begin(nextLine(here.lines, cardFor, Date.now(), line.id));
 
   function onkeydown(event: KeyboardEvent) {
     if (!done || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -152,8 +257,8 @@
     event.preventDefault();
     act();
   }
-  const label = (ply: number) =>
-    `${Math.floor(ply / 2) + 1}${ply % 2 ? '…' : '.'} ${moves[ply]!.san}`;
+  const label = (ply: number, { san } = course[ply]!) =>
+    `${Math.floor(ply / 2) + 1}${ply % 2 ? '…' : '.'} ${san}`;
 </script>
 
 <svelte:window {onkeydown} />
@@ -163,7 +268,7 @@
     <AnalysisBoard
       {explorer}
       orientation={side}
-      lastMove={explorer.lastMove ?? moves[at - 1]?.uci ?? null}
+      lastMove={explorer.lastMove ?? course[at - 1]?.uci ?? null}
       arrows={shown && expected ? [{ uci: expected.uci, brush: 'green' }] : []}
       onmove={(yourTurn && !checking) || done ? answer : undefined}
       label="{yourTurn ? 'Your move' : done ? 'End of the line' : 'The board is replying'}. FEN
@@ -174,10 +279,20 @@
   <div class="side">
     <div class="row between">
       <p>
-        <strong>{line.name}</strong><br />
+        <label>
+          <span class="visually-hidden">Line</span>
+          <select
+            value={line.id}
+            onchange={(event) =>
+              begin(practisable.find(({ id }) => id === event.currentTarget.value)!)}
+          >
+            {#each practisable as { id, name } (id)}<option value={id}>{name}</option>{/each}
+          </select>
+        </label>
+        {#if here.id !== lesson.id}<span>{here.name}</span>{/if}
         <span class="soft numeric">
-          Move {Math.min(Math.floor(at / 2) + 1, Math.ceil(moves.length / 2))} of
-          {Math.ceil(moves.length / 2)}
+          Move {Math.min(Math.floor(at / 2) + 1, Math.ceil(total / 2))} of
+          {Math.ceil(total / 2)}
         </span>
       </p>
       {#if !only}
@@ -185,7 +300,7 @@
           class="button"
           onclick={() => {
             side = side === 'white' ? 'black' : 'white';
-            begin(nextLine(lesson.lines, cardFor, Date.now()));
+            begin(nextLine(here.lines, cardFor, Date.now()));
           }}
         >
           Play {side === 'white' ? 'Black' : 'White'} instead
@@ -199,19 +314,28 @@
       <Verdict
         kind={missed.length === 0 ? 'best' : null}
         celebrate={missed.length === 0}
-        title={missed.length === 0
-          ? 'You know this line'
-          : `${count(missed.length, 'move')} to look at again`}
+        title={missed.length > 0
+          ? `${count(missed.length, 'move')} to look at again`
+          : free
+            ? 'You held your own'
+            : 'You know this line'}
       >
-        {#if missed.length === 0}
-          <p>It comes back in a while, to check it stuck.</p>
-        {:else}
-          <p>This line comes back in ten minutes.</p>
+        {#if missed.length > 0}
           <ul>
-            {#each missed as ply (ply)}
-              <li><strong>{label(ply)}</strong> {moves[ply]!.note ?? ''}</li>
+            {#each missed as { ply, move } (ply)}
+              <li><strong>{label(ply, move)}</strong> {move.note ?? ''}</li>
             {/each}
           </ul>
+        {/if}
+        {#if free && left}
+          <p>
+            You left “{left.line.name}” at move {Math.floor(left.at / 2) + 1}, so it still comes
+            back for practice.
+          </p>
+        {:else if missed.length > 0}
+          <p>This line comes back in ten minutes.</p>
+        {:else}
+          <p>It comes back in a while, to check it stuck.</p>
         {/if}
       </Verdict>
       <div class="row">
@@ -219,90 +343,93 @@
           {onnext ? 'Next' : 'Next line'}
         </button>
         <button class="button" onclick={() => begin(line)}>Play it again</button>
+        {#if left}<button class="button" onclick={goBack}>Take back {left.san}</button>{/if}
         {#if onplayon}
           <button
             class="button"
             onclick={() =>
               onplayon(
-                moves.map((move) => move.uci),
+                course.slice(0, at).map((move) => move.uci),
                 side,
               )}
           >
             Play on from here
           </button>
         {/if}
-        <a class="button" href="#/openings/{lesson.id}">
+        <a class="button" href="#/openings/{here.id}">
           {onnext ? 'Open the lesson' : 'Back to the lesson'}
         </a>
       </div>
       <EngineLines {explorer} />
     {:else}
-      {#key `${at} ${tried?.san} ${shown} ${checking}`}
+      {#key `${fresh ? `after ${fresh.ply}` : at} ${line.id} ${wrong} ${shown} ${checking} ${failed}`}
         <Verdict
-          kind={tried?.answer.kind === 'wrong'
-            ? 'mistake'
-            : tried?.answer.kind === 'sound'
-              ? 'good'
-              : null}
+          kind={checking || failed ? null : wrong ? 'mistake' : fresh ? 'good' : null}
           title={checking
             ? `Checking ${checking}…`
             : failed
-              ? 'Couldn’t check that move'
+              ? 'The chess engine stopped'
               : shown && expected
-                ? tried?.answer.kind === 'sound'
-                  ? `${tried.san} is just as good`
-                  : tried
-                    ? `Not ${tried.san}. The move is ${expected.san}`
-                    : `The move is ${expected.san}`
-                : tried?.answer.kind === 'other-line'
-                  ? `${tried.san} is good too`
-                  : tried?.answer.kind === 'playable'
-                    ? `${tried.san} is a real move here`
-                    : yourTurn
-                      ? `Your move as ${capitalize(side)}`
-                      : 'The board replies…'}
+                ? wrong
+                  ? `Not ${wrong}. The move is ${expected.san}`
+                  : `The move is ${expected.san}`
+                : fresh
+                  ? fresh.title
+                  : yourTurn
+                    ? `Your move as ${capitalize(side)}`
+                    : 'The board replies…'}
         >
           {#if failed}
-            <p>The chess engine stopped. Try the move again.</p>
-          {:else if checking}
-            <p>Comparing it with the move in the game.</p>
-          {:else if shown && expected}
-            {#if tried?.answer.kind === 'sound'}
-              <p>The game went {expected.san}. This doesn’t count as a miss.</p>
+            {#if yourTurn}
+              <p>Try the move again.</p>
+            {:else}
+              <div>
+                <button class="button primary" onclick={improvise}>Ask for its move again</button>
+              </div>
             {/if}
+          {:else if checking}
+            <p>Seeing whether it’s as good as {free ? 'the best move' : 'the line’s move'}.</p>
+          {:else if shown && expected}
+            {#if wrong}<p>{wrong} gives too much away here.</p>{/if}
             {#if expected.note}<p>{expected.note}</p>{/if}
-            <p>Play {expected.san} on the board to go on.</p>
-          {:else if tried?.answer.kind === 'other-line'}
-            <p>It belongs to “{tried.answer.name}”. This line goes another way, so try again.</p>
-          {:else if tried?.answer.kind === 'playable'}
-            <p>
-              Strong players chose it in {count(tried.answer.games, 'game')}. This line goes another
-              way, so try again.
-            </p>
+            <p>Play {expected.san}, or another good move, to go on.</p>
+          {:else if fresh}
+            {#if fresh.text}<p>{fresh.text}</p>{/if}
+            <p>{yourTurn ? `Your move as ${capitalize(side)}.` : 'The board replies…'}</p>
           {:else if at === 0}
-            <p>Play your side from memory. The board plays the other side.</p>
+            <p>Play your side from memory. The board answers any good move, even off the line.</p>
             {#if only && isNew}
               <p>
                 This line is new to you.
-                <a href="#/openings/{lesson.id}">Read through it first</a> if you like.
+                <a href="#/openings/{here.id}">Read through it first</a> if you like.
               </p>
             {/if}
-          {:else if inGame && line.model}
-            <p>
-              Theory has split, so this follows {line.model.title}. A move that’s just as good
-              doesn’t count as a miss.
-            </p>
+          {:else if !free && line.model && course[at]?.of === 0}
+            <p>Theory has split, so this follows {line.model.title}.</p>
           {/if}
         </Verdict>
       {/key}
-      {#if yourTurn && !shown && !checking}
-        <button class="button show" onclick={() => ((tried = null), miss())}>Show the move</button>
-      {/if}
+      <div class="row">
+        {#if yourTurn && !shown && !checking}
+          <button
+            class="button"
+            disabled={!expected}
+            onclick={() => {
+              wrong = null;
+              miss(expected!);
+            }}
+          >
+            Show the move
+          </button>
+        {/if}
+        {#if left}<button class="button" onclick={goBack}>Take back {left.san}</button>{/if}
+        <button class="button" onclick={onnext ?? another}>Skip this line</button>
+      </div>
       {#if !shown && (reply || lastYours !== null)}
         <dl>
-          {#if lastYours !== null && moves[lastYours]!.note}
+          {#if lastYours !== null && course[lastYours]!.note}
             <dt>You played {label(lastYours)}</dt>
-            <dd>{moves[lastYours]!.note}</dd>
+            <dd>{course[lastYours]!.note}</dd>
           {/if}
           {#if reply}
             <dt>{capitalize(side === 'white' ? 'black' : 'white')} played {label(at - 1)}</dt>
@@ -330,8 +457,19 @@
   .between {
     justify-content: space-between;
   }
-  .show {
-    justify-self: start;
+  .between p {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+  select {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.7rem;
+    border: 2px solid var(--raised);
+    border-radius: var(--radius);
+    background: var(--raised);
+    font-weight: 700;
   }
   li + li {
     margin-top: 0.5rem;
