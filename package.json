@@ -1,6 +1,6 @@
 {
   "name": "luft",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "A personal chess coach that learns from your own games.",
   "license": "GPL-3.0-or-later",

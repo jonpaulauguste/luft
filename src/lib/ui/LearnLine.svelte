@@ -7,6 +7,7 @@
   import AnalysisBoard from './AnalysisBoard.svelte';
   import EngineLines from './EngineLines.svelte';
   import { count } from './format';
+  import { onKeys } from './keys';
   import MoveList from './MoveList.svelte';
   import SideLine from './SideLine.svelte';
 
@@ -55,18 +56,11 @@
     else explorer.play(uci);
   }
 
-  function onkeydown(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target instanceof HTMLInputElement || document.querySelector('dialog[open]')) return;
-    const act = {
-      ArrowLeft: back,
-      ArrowRight: forward,
-      Escape: () => explorer.leave(),
-    }[event.key];
-    if (!act) return;
-    event.preventDefault();
-    act();
-  }
+  const onkeydown = onKeys({
+    ArrowLeft: back,
+    ArrowRight: forward,
+    Escape: () => explorer.leave(),
+  });
 
   const percent = (part: number, whole: number) => {
     const share = (100 * part) / whole;

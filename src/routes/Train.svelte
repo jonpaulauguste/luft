@@ -9,13 +9,17 @@
   import { app } from '../lib/state/app.svelte';
   import { Explorer } from '../lib/state/explorer.svelte';
   import { speeds } from '../lib/state/speeds.svelte';
+  import { Walk } from '../lib/state/walk.svelte';
   import AnalysisBoard from '../lib/ui/AnalysisBoard.svelte';
   import EngineLines from '../lib/ui/EngineLines.svelte';
-  import { capitalize, count, formatDate } from '../lib/ui/format';
+  import { capitalize, count, formatDate, plyLabel } from '../lib/ui/format';
+  import { onKeys } from '../lib/ui/keys';
+  import LookingBack from '../lib/ui/LookingBack.svelte';
   import NoneChosen from '../lib/ui/NoneChosen.svelte';
   import Progress from '../lib/ui/Progress.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
+  import Steps from '../lib/ui/Steps.svelte';
   import TrainTabs from '../lib/ui/TrainTabs.svelte';
   import Verdict from '../lib/ui/Verdict.svelte';
 
@@ -58,9 +62,13 @@
   const solved = $derived(outcome === 'best' || outcome === 'good');
   const revealed = $derived(solved || outcome === 'shown');
 
+  const walk: Walk = new Walk(
+    () => current?.move.ply ?? 0,
+    () => explorer,
+  );
   const explorer = new Explorer(() => ({
-    fen: fen ?? INITIAL_FEN,
-    saved: evaluation,
+    fen: report?.replay.fens[walk.ply] ?? INITIAL_FEN,
+    saved: current ? app.analyses.get(current.gameId)?.positions[walk.ply] : undefined,
     you: color,
     open: revealed,
   }));
@@ -68,14 +76,19 @@
   const away = $derived(
     revealed &&
       explorer.exploring &&
-      !(solved && explorer.line.at === 1 && explorer.line.moves.join() === attempt),
+      (walk.back || !solved || explorer.line.moves.join() !== attempt),
   );
   const lastMove = $derived.by(() => {
     if (explorer.lastMove) return explorer.lastMove;
-    return current && report && current.move.ply > 0
-      ? report.game.moves[current.move.ply - 1]!
-      : null;
+    return report && walk.ply > 0 ? report.game.moves[walk.ply - 1]! : null;
   });
+  /** The answer, unless it's the very move on the board. */
+  const answer = $derived(
+    revealed && !walk.back && !away && explorer.lastMove !== evaluation?.line[0]
+      ? evaluation?.line[0]
+      : undefined,
+  );
+  const previous = $derived(walk.ply > 0 ? report?.replay.moves[walk.ply - 1] : undefined);
   const remaining = $derived(queue().length);
   const roundSize = $derived(Math.max(1, Math.min(ROUND, round.length + remaining)));
   const squares = $derived(Array.from({ length: roundSize }, (_, i) => i));
@@ -118,18 +131,22 @@
   }
 
   function show() {
+    walk.toLatest();
     record(false);
     outcome = 'shown';
   }
   function backToAnswer() {
+    walk.toLatest();
     explorer.leave();
     if (solved && attempt) explorer.play(attempt);
   }
   function playBest() {
+    walk.toLatest();
     explorer.leave();
     explorer.playOut(evaluation!.line);
   }
   function next() {
+    walk.toLatest();
     explorer.leave();
     const upcoming = queue()[0] ?? null;
     roundOver = round.length >= ROUND || (!upcoming && round.length > 0);
@@ -142,18 +159,11 @@
     next();
   }
 
-  function onkeydown(event: KeyboardEvent) {
-    if (!revealed || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target instanceof HTMLInputElement || document.querySelector('dialog[open]')) return;
-    const act = {
-      ArrowLeft: () => explorer.step(-1),
-      ArrowRight: () => explorer.step(1),
-      Escape: backToAnswer,
-    }[event.key];
-    if (!act) return;
-    event.preventDefault();
-    act();
-  }
+  const onkeydown = onKeys({
+    ArrowLeft: walk.stepBack,
+    ArrowRight: walk.stepForward,
+    Escape: backToAnswer,
+  });
 </script>
 
 <svelte:window {onkeydown} />
@@ -227,21 +237,35 @@
           {explorer}
           orientation={color}
           {lastMove}
-          arrows={outcome === 'shown' && !explorer.exploring
-            ? [{ uci: evaluation.line[0]!, brush: 'green' }]
-            : []}
-          badge={solved && !away && attempt
+          arrows={answer ? [{ uci: answer, brush: 'green' }] : []}
+          badge={solved && !away && attempt && explorer.lastMove
             ? { square: attempt.slice(2, 4), kind: outcome === 'best' ? 'best' : 'good' }
             : null}
-          onmove={checking ? undefined : revealed ? (uci) => explorer.play(uci) : judge}
+          onmove={checking || (walk.back && !revealed)
+            ? undefined
+            : revealed
+              ? (uci) => explorer.play(uci)
+              : judge}
           label="{capitalize(
             explorer.fen.split(' ')[1] === 'b' ? 'black' : 'white',
           )} to move. FEN {explorer.fen}"
+        />
+        <Steps
+          onback={walk.stepBack}
+          onforward={walk.stepForward}
+          canBack={walk.canStepBack && !checking}
+          canForward={walk.canStepForward && !checking}
         />
       </div>
       <div class="side">
         {#if away}
           <SideLine {explorer} home="the answer" onleave={backToAnswer} />
+        {:else if walk.back}
+          <LookingBack
+            after={previous && plyLabel(walk.ply - 1, previous.san)}
+            home={revealed ? 'the answer' : 'your move'}
+            onleave={backToAnswer}
+          />
         {:else}
           {#key `${current.id} ${outcome}`}
             <Verdict
@@ -266,7 +290,7 @@
                           : `Find a better move for ${capitalize(color)}`}
             >
               {#if failed}<p>The chess engine stopped. Try the move again.</p>{/if}
-              {#if outcome === 'good'}<p>The engine’s first choice is {bestSan}.</p>{/if}
+              {#if outcome === 'good'}<p>The best move was {bestSan}.</p>{/if}
               {#if outcome === 'wrong'}<p>Look again, or see the answer.</p>{/if}
               <p>
                 In your {report.game.timeClass} game against {report.game.opponent} on

@@ -64,6 +64,18 @@ describe('known mistakes', () => {
     expect(advice.betterLine).toMatch(/^32\.\.\. Nxg3/);
   }, 60_000);
 
+  it('names the best move after one that is merely fine', async () => {
+    const { analysis, report } = await examine('e4 e5 Nf3 Nc6 a3 a6', 'white');
+    const at = 4;
+    const [before, after] = [analysis.positions[at]!, analysis.positions[at + 1]!];
+    const [fenBefore, fenAfter] = [report.replay.fens[at]!, report.replay.fens[at + 1]!];
+    const move = { ...report.moves[at]!, severity: null };
+    const advice = explainMove({ move, fenBefore, fenAfter, before, after, yours: true });
+    expect(advice.headline).toBe('a3 is fine');
+    expect(advice.detail).toMatch(/^The best move was \w+\.$/);
+    expect(advice.betterLine).toMatch(/^3\. /);
+  }, 60_000);
+
   it('finds nothing wrong in a sound opening', async () => {
     const { report } = await examine('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6', 'white');
     expect(report.yours).toEqual([]);

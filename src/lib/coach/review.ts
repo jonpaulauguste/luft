@@ -71,8 +71,8 @@ export const explainMove: MoveCoach = ({ move, fenBefore, fenAfter, before, afte
     const isBest = before.line[0] === move.uci;
     return {
       headline: isBest ? `${move.san} is the engine’s first choice` : `${move.san} is fine`,
-      detail: isBest || !best ? '' : `The engine slightly prefers ${best}.`,
-      betterLine: null,
+      detail: isBest || !best ? '' : `The best move was ${best}.`,
+      betterLine: isBest || !best ? null : lineToText(fenBefore, before.line),
     };
   }
 

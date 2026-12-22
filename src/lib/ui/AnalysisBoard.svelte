@@ -17,7 +17,13 @@
     /** Where moves go. Leave it out to lock the board. */
     onmove?: (uci: string) => void;
   }
-  const { explorer, orientation, label, lastMove, arrows, badge, onmove }: Props = $props();
+  const { explorer, orientation, label, lastMove, arrows = [], badge, onmove }: Props = $props();
+
+  /** Without arrows of its own, the board shows what was better than the move you tried. */
+  const shown = $derived.by(() => {
+    const better = explorer.verdict?.better;
+    return arrows.length === 0 && better ? [{ uci: better, brush: 'green' as const }] : arrows;
+  });
 
   let promoting = $state<{ from: string; to: string } | null>(null);
 
@@ -42,7 +48,7 @@
     {orientation}
     {label}
     {lastMove}
-    {arrows}
+    arrows={shown}
     {badge}
     onmove={onmove && moved}
   />

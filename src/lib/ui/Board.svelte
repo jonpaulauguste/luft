@@ -85,6 +85,12 @@
     event.stopPropagation();
   }
 
+  function release() {
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLSelectElement)
+      activeElement.blur();
+  }
+
   function config() {
     const turn: Color = fen.split(' ')[1] === 'b' ? 'black' : 'white';
     const shapes: DrawShape[] = arrows.map(({ uci, brush }) => {
@@ -135,7 +141,8 @@
   });
 </script>
 
-<div class="holder">
+<!-- Playing on the board takes the arrow keys away from the setting you changed last. -->
+<div class="holder" role="presentation" onpointerdowncapture={release}>
   <div role="img" aria-label={label}><div bind:this={element}></div></div>
   {#if onmove}
     <button

@@ -60,3 +60,7 @@ export function formatDay(date: string): string {
   if (date.length === 4) return date;
   return (date.length === 7 ? MONTH : DAY).format(Date.parse(date));
 }
+
+/** A move with its number, such as "3… Nf6". Plies count from 0. */
+export const plyLabel = (ply: number, san: string) =>
+  `${Math.floor(ply / 2) + 1}${ply % 2 ? '…' : '.'} ${san}`;

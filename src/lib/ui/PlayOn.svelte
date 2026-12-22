@@ -12,8 +12,10 @@
   import AnalysisBoard from './AnalysisBoard.svelte';
   import EngineLines from './EngineLines.svelte';
   import { capitalize } from './format';
+  import { onKeys } from './keys';
   import MoveList from './MoveList.svelte';
   import SideLine from './SideLine.svelte';
+  import Steps from './Steps.svelte';
   import Verdict from './Verdict.svelte';
   import WinGraph from './WinGraph.svelte';
 
@@ -49,6 +51,8 @@
   const played = $derived(replay(moves)!);
   const turn = $derived<Color>(moves.length % 2 === 0 ? 'white' : 'black');
   const yourTurn = $derived(phase === 'playing' && turn === side && !thinking);
+  /** An earlier position is on the board while the game goes on. */
+  const lookingBack = $derived(phase === 'playing' && at < moves.length);
   const canTakeBack = $derived(!thinking && moves.length - start.length >= 2);
   const explorer = new Explorer(() => ({
     fen: played.fens[at]!,
@@ -149,22 +153,17 @@
   }
 
   function go(to: number) {
-    if (phase !== 'over') return;
+    if (phase === 'setup') return;
     explorer.leave();
     at = Math.min(moves.length, Math.max(0, to));
   }
-  function onkeydown(event: KeyboardEvent) {
-    if (phase !== 'over' || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target instanceof HTMLInputElement || document.querySelector('dialog[open]')) return;
-    const act = {
-      ArrowLeft: () => (explorer.exploring ? explorer.step(-1) : go(at - 1)),
-      ArrowRight: () => (explorer.exploring ? explorer.step(1) : go(at + 1)),
-      Escape: () => explorer.leave(),
-    }[event.key];
-    if (!act) return;
-    event.preventDefault();
-    act();
-  }
+  const back = () => (explorer.exploring ? explorer.step(-1) : go(at - 1));
+  const forward = () => (explorer.exploring ? explorer.step(1) : go(at + 1));
+  const onkeydown = onKeys({
+    ArrowLeft: back,
+    ArrowRight: forward,
+    Escape: () => explorer.leave(),
+  });
 
   const nameOf = ({ number, color, san }: JudgedMove) =>
     `${number}${color === 'white' ? '.' : '…'} ${san}`;
@@ -193,15 +192,27 @@
       {explorer}
       orientation={side}
       lastMove={explorer.lastMove ?? moves[at - 1] ?? null}
-      onmove={yourTurn || phase === 'over' ? play : undefined}
+      onmove={(yourTurn && !lookingBack) || phase === 'over' ? play : undefined}
       label="{phase === 'setup'
         ? 'Where the game starts'
         : phase === 'over'
           ? 'The finished game'
-          : yourTurn
-            ? 'Your move'
-            : 'Stockfish is thinking'}. FEN {explorer.fen}"
+          : lookingBack
+            ? 'Looking back'
+            : yourTurn
+              ? 'Your move'
+              : 'Stockfish is thinking'}. FEN {explorer.fen}"
     />
+    {#if phase !== 'setup'}
+      <Steps
+        onback={back}
+        onforward={forward}
+        canBack={explorer.exploring ? explorer.line.at > 0 : at > 0}
+        canForward={explorer.exploring
+          ? explorer.line.at < explorer.line.moves.length
+          : at < moves.length}
+      />
+    {/if}
   </div>
 
   <div class="side">
@@ -239,13 +250,17 @@
         kind={null}
         title={failed
           ? 'Stockfish stopped'
-          : yourTurn
-            ? `Your move as ${capitalize(side)}`
-            : 'Stockfish is thinking…'}
+          : lookingBack
+            ? 'Looking back'
+            : yourTurn
+              ? `Your move as ${capitalize(side)}`
+              : 'Stockfish is thinking…'}
       >
         {#if failed}
           <p>Your game is still here.</p>
           <button class="button" onclick={() => void answerBack()}>Ask it again</button>
+        {:else if lookingBack}
+          <p>Go forward to the latest position to play on.</p>
         {:else}
           <p>Strength {strength}. The evaluation stays hidden until the game is over.</p>
         {/if}

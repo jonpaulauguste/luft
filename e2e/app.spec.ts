@@ -79,6 +79,19 @@ test('practice hides the evaluation until solved, then lets you play on', async 
   await expect(page.getByRole('img', { name: 'Evaluation hidden for now' })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
   await expect(page.getByText('Best moves here')).toHaveCount(0);
+
+  // Look at how the position came about. That gives nothing away, and the board is locked.
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('heading', { name: 'After 3. Qh5' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'After 2… Nc6' })).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+  await move(page, 'd1', 'h5');
+  await expect(page.getByRole('heading', { name: 'After 2… Nc6' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('heading', { name: 'Find a better move for White' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Forward' })).toBeDisabled();
   await tap(page, 'h5');
   await tap(page, 'f7');
   await expect(page.getByRole('heading', { name: 'Qxf7# is the strongest move' })).toBeVisible();
@@ -154,6 +167,10 @@ test('a line can be finished, then played on against the engine', async ({ page 
   await expect(moves).toHaveCount(20);
   await move(page, 'e1', 'f2');
   await expect(moves).toHaveCount(22, { timeout: 60_000 });
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('heading', { name: 'Looking back' })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
   await page.getByRole('button', { name: 'Resign' }).click();
   await expect(page.getByRole('heading', { name: 'You resigned' })).toBeVisible();
   await expect(page.getByText(/^(Where it turned:|You made no real mistakes.)$/)).toBeVisible({
@@ -209,8 +226,17 @@ test('a line carries on after another good move', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'f5 is fine too' })).toBeVisible({
     timeout: 60_000,
   });
+  await expect(page.getByText(/^The best move was |^It’s the engine’s first choice/)).toBeVisible({
+    timeout: 60_000,
+  });
   // Your move stays, and the engine answers it.
   await expect(page.getByText(/^White played 13\./)).toBeVisible({ timeout: 60_000 });
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('heading', { name: 'After 12… f5' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('heading', { name: 'After 12. Nd2' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(/^White played 13\./)).toBeVisible();
   await page.getByRole('button', { name: 'Take back f5' }).click();
   await expect(page.getByText('White played 12. Nd2')).toBeVisible();
   await move(page, 'a5', 'a8', true);

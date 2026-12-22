@@ -1,15 +1,19 @@
 <script lang="ts">
-  import { moveToSan } from '../analysis/position';
+  import { moveToSan, replay } from '../analysis/position';
   import { nextCard } from '../coach/training';
   import { app } from '../state/app.svelte';
   import { Explorer } from '../state/explorer.svelte';
+  import { Walk } from '../state/walk.svelte';
   import type { Lesson } from '../theory/lessons';
   import { COMMON } from '../theory/practice';
   import type { WeakSpot } from '../theory/review';
   import AnalysisBoard from './AnalysisBoard.svelte';
   import EngineLines from './EngineLines.svelte';
-  import { capitalize, count } from './format';
+  import { capitalize, count, plyLabel } from './format';
+  import { onKeys } from './keys';
+  import LookingBack from './LookingBack.svelte';
   import SideLine from './SideLine.svelte';
+  import Steps from './Steps.svelte';
   import Verdict from './Verdict.svelte';
 
   interface Props {
@@ -27,12 +31,24 @@
   const main = $derived(spot.answers[0]!);
   const move = $derived(main.line.moves[main.ply]!);
   const revealed = $derived(outcome === 'right' || outcome === 'shown');
-  const explorer = new Explorer(() => ({ fen: spot.fen, you: spot.side, open: revealed }));
+  /** The moves that lead here, to look back over. */
+  const before = $derived(replay(main.line.moves.slice(0, main.ply).map(({ uci }) => uci))!);
+  const walk: Walk = new Walk(
+    () => main.ply,
+    () => explorer,
+  );
+  const explorer = new Explorer(() => ({
+    fen: walk.back ? before.fens[walk.ply]! : spot.fen,
+    you: spot.side,
+    open: revealed,
+  }));
   /** The move that answers the drill is on the board, or nothing is. */
   const away = $derived(
-    revealed && explorer.exploring && !(outcome === 'right' && explorer.line.moves.length === 1),
+    revealed &&
+      explorer.exploring &&
+      (walk.back || outcome !== 'right' || explorer.line.moves.join() !== attempt),
   );
-  const previous = $derived(main.ply > 0 ? main.line.moves[main.ply - 1]!.uci : null);
+  const previous = $derived(walk.ply > 0 ? main.line.moves[walk.ply - 1]! : null);
   const note = $derived(
     (attempt && spot.answers.find(({ uci }) => uci === attempt)) || spot.answers[0]!,
   );
@@ -58,34 +74,57 @@
     if (right) explorer.play(uci);
   }
   function show() {
+    walk.toLatest();
     record(false);
     attempt = null;
     outcome = 'shown';
   }
   function backToAnswer() {
+    walk.toLatest();
     explorer.leave();
     if (outcome === 'right' && attempt) explorer.play(attempt);
   }
+  const onkeydown = onKeys({
+    ArrowLeft: walk.stepBack,
+    ArrowRight: walk.stepForward,
+    Escape: backToAnswer,
+  });
   const idea = $derived(note.line.moves[note.ply]!.note);
   const said = $derived(attempt ? moveToSan(spot.fen, attempt) : null);
 </script>
+
+<svelte:window {onkeydown} />
 
 <div class="layout">
   <div class="board">
     <AnalysisBoard
       {explorer}
       orientation={spot.side}
-      lastMove={explorer.lastMove ?? previous}
-      arrows={outcome === 'shown' && !explorer.exploring ? [{ uci: main.uci, brush: 'green' }] : []}
-      onmove={play}
+      lastMove={explorer.lastMove ?? previous?.uci ?? null}
+      arrows={outcome === 'shown' && !explorer.exploring && !walk.back
+        ? [{ uci: main.uci, brush: 'green' }]
+        : []}
+      onmove={revealed || !walk.back ? play : undefined}
       label="{capitalize(
         explorer.fen.split(' ')[1] === 'b' ? 'black' : 'white',
       )} to move. FEN {explorer.fen}"
+    />
+    <Steps
+      onback={walk.stepBack}
+      onforward={walk.stepForward}
+      canBack={walk.canStepBack}
+      canForward={walk.canStepForward}
     />
   </div>
   <div class="side">
     {#if away}
       <SideLine {explorer} home="the answer" onleave={backToAnswer} />
+    {:else if walk.back}
+      <LookingBack
+        after={previous && plyLabel(walk.ply - 1, previous.san)}
+        home={revealed ? 'the answer' : 'your move'}
+        onleave={backToAnswer}
+      />
     {:else}
       {#key `${attempt} ${outcome}`}
         <Verdict
