@@ -9,10 +9,16 @@ Enter your chess.com username and Luft will:
   opponents in the same games.
 - **Games**: walk you through each game, with the better move at every mistake. Play your own moves
   from any position, with an evaluation bar and the engine's three best lines alongside.
-- **Openings**: teach you 20 popular openings, 10, 15 or 20 moves deep. Learn a line with the idea
-  behind its key moves, then play it from memory. It also shows where your own games leave the line.
+- **Openings**: teach you 20 popular openings in 125 lines, up to 25 moves deep. Learn a line with
+  the idea behind its key moves, play it from memory, then play on from there against Stockfish at a
+  strength you choose. Mark the openings you play as your repertoire.
 - **Masters**: replay tournament games by 12 of the world's best players, and try your own moves.
-- **Train**: turn your mistakes into exercises that come back after longer and longer breaks.
+- **Train**: turn your mistakes into exercises that come back after longer and longer breaks. A
+  second tab reviews your openings: lines that are due, then positions where you left a lesson in your
+  own games, then something new.
+
+**Your progress**, opened from Coach, charts your rating, what you give away per game, and how each
+opening is going.
 
 Choose which speeds count (rapid, blitz, bullet, daily) at the top of any page. The choice applies
 everywhere, and the speeds you pick are analyzed first.
@@ -64,8 +70,10 @@ and online events are filtered out, as are blitz and bullet where they can be re
 
 Lessons are written in `theory/*.md`: moves, with explanations in `{braces}`. `npm run theory` turns
 them into `public/theory`, adding how often each move was chosen, and refuses a move that fewer than
-five games contain. `npm run theory:check` has Stockfish look for moves that lose too much. The
-explanations were written for Luft, not by grandmasters.
+five games contain. A `|` marks where that shared theory ends. From there a line follows one strong
+game, which the lesson names, and the build fails if no real game matches it.
+`scripts/find-model-games.ts` suggests such games. `npm run theory:check` has Stockfish look for moves
+that lose too much. The explanations were written for Luft, not by grandmasters.
 
 ## Checks
 
@@ -83,8 +91,8 @@ Anyone who can open a hosted copy must also be able to get its source code, unde
 
 `.env` holds the Supabase address and its publishable key, which are public by design. The rules in
 `supabase/migrations` do the protecting: you can only reach your own records, and once one account is
-confirmed the database refuses any other. To use your own project, run the migration there and change
-`.env`. In Supabase, set **Authentication → URL Configuration → Site URL** to the address of your copy,
+confirmed the database refuses any other. To use your own project, run the migrations there, oldest
+first, and change `.env`. In Supabase, set **Authentication → URL Configuration → Site URL** to the address of your copy,
 so links in emails lead back to it.
 
 Changes are saved on the device first and sent afterwards. If two devices changed the same thing, the

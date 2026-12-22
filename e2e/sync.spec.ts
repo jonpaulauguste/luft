@@ -20,6 +20,8 @@ test('two devices share games, analysis and progress', async ({ page, browser })
   await page.goto('/#/train');
   await page.getByRole('button', { name: 'Show the answer' }).click();
   await expect(page.getByRole('heading', { name: /^The move is/ })).toBeVisible();
+  await page.goto('/#/openings/vienna');
+  await page.getByRole('checkbox', { name: 'I play this with White' }).check();
   await page.goto('/#/settings');
   await signIn(page, 'wrong');
   await expect(page.getByRole('alert')).toContainText('don’t match');
@@ -39,6 +41,10 @@ test('two devices share games, analysis and progress', async ({ page, browser })
   await phone.unroute('**/engine/**');
   await phone.goto('/#/train');
   await expect(phone.getByText('2 positions ready')).toBeVisible();
+
+  await phone.goto('/#/openings/vienna');
+  await expect(phone.getByRole('checkbox', { name: 'I play this with White' })).toBeChecked();
+  await phone.goto('/#/train');
 
   // Practise without a connection, then get it back.
   server.down = true;
