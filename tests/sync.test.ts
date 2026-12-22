@@ -149,6 +149,29 @@ describe('syncing', () => {
     expect(server.fetched).toBe(1201);
   });
 
+  it('lets the latest change to your repertoire win, removals included', async () => {
+    const server = new Server();
+    const choice = (kept: boolean, changed: number) =>
+      recordOf.repertoire({ id: 'italian/white', kept, changed });
+    const mac = new Device().save(choice(true, 1000));
+    await exchange(server, mac, on());
+    const phone = new Device();
+    await exchange(server, phone, on());
+    phone.save(choice(false, 2000));
+    await exchange(server, phone, on());
+    await exchange(server, mac, on());
+    expect(mac.records.get('repertoire/italian/white')).toEqual(choice(false, 2000));
+  });
+
+  it('skips kinds of records that only a newer version knows', async () => {
+    const server = new Server();
+    const future = { kind: 'puzzle', id: 'p', revision: 5, data: {} } as unknown as SyncRecord;
+    await server.send([future, card('a', 1)]);
+    const phone = new Device();
+    await exchange(server, phone, on());
+    expect([...phone.records.keys()]).toEqual(['card/a']);
+  });
+
   it('refuses to mix two players', async () => {
     const server = new Server();
     await exchange(server, new Device().save(recordOf.username('one')), on());
@@ -182,6 +205,9 @@ describe('records', () => {
     expect(parseRecord('game', 'other', game)).toBeNull();
     expect(parseRecord('game', game.id, { ...game, url: 'javascript:alert(1)' })).toBeNull();
     expect(parseRecord('card', 'a', { id: 'a', streak: -1, due: 0 })).toBeNull();
+    const choice = { id: 'italian/white', kept: true, changed: 7 };
+    expect(parseRecord('repertoire', choice.id, choice)).toEqual(recordOf.repertoire(choice));
+    expect(parseRecord('repertoire', 'x', { ...choice, id: 'x' })).toBeNull();
     const analysis = { gameId: game.id, version: 999, positions: [] };
     expect(parseRecord('analysis', game.id, analysis)).toBeNull();
   });

@@ -1,5 +1,11 @@
 import { test as base, type Page } from '@playwright/test';
 
+interface GameSpec {
+  sans: readonly string[];
+  color: string;
+  result: string;
+}
+
 const GAMES = [
   { sans: ['e4', 'e5', 'Qh5', 'Ke7', 'Qxe5#'], color: 'black', result: 'checkmated' },
   { sans: ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7#'], color: 'black', result: 'checkmated' },
@@ -18,8 +24,8 @@ function movetext(sans: readonly string[]) {
     .join(' ');
 }
 
-const month = {
-  games: GAMES.map(({ sans, color, result }, i) => {
+const monthOf = (games: readonly GameSpec[]) => ({
+  games: games.map(({ sans, color, result }, i) => {
     const you = { username: 'Sample', rating: 1000, result };
     const them = { username: `opponent-${i + 1}`, rating: 1010, result: 'win' };
     return {
@@ -36,16 +42,16 @@ const month = {
       black: color === 'black' ? you : them,
     };
   }),
-};
+});
 
-export async function serveGames(page: Page) {
+export async function serveGames(page: Page, games: readonly GameSpec[] = GAMES) {
   await page.route('**/api/chesscom/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (!path.includes('/sample/')) return route.fulfill({ status: 404, json: {} });
     if (path.endsWith('/archives')) {
       return route.fulfill({ json: { archives: ['https://x/player/sample/games/2026/01'] } });
     }
-    return route.fulfill({ json: month });
+    return route.fulfill({ json: monthOf(games) });
   });
 }
 

@@ -31,12 +31,20 @@ export function gamesByLesson(reports: GameReport[]): Map<string, GameReport[]> 
   return found;
 }
 
+/** A move from a lesson, and where to find it. */
+export interface Taught {
+  san: string;
+  uci: string;
+  line: LessonLine;
+  ply: number;
+}
+
 export interface Departure {
   fen: string;
   played: string;
   playedUci: string;
-  /** What the lesson plays here, and where to find it. */
-  taught: { san: string; uci: string; line: LessonLine; ply: number };
+  /** What the lesson plays here. */
+  taught: Taught;
   games: { id: string; ply: number }[];
   /** Average win chance the move gave away. */
   loss: number;
@@ -49,20 +57,26 @@ export interface YourRecord {
   departures: Departure[];
 }
 
-export function yourRecord(lesson: Lesson, reports: GameReport[]): YourRecord {
-  type Taught = Departure['taught'];
+/** Every move a lesson teaches, by position and then by move. */
+export function taughtIn(lesson: Lesson): Map<string, Map<string, Taught>> {
   const known = new Map<string, Map<string, Taught>>();
   for (const line of lesson.lines) {
     if (line.trap) continue;
-    const { fens } = replay(line.moves.map((move) => move.uci))!;
-    line.moves.forEach((move, ply) => {
+    // Past the shared theory there's only one game, and leaving that isn't leaving the lesson.
+    const moves = line.moves.slice(0, line.shared);
+    const { fens } = replay(moves.map((move) => move.uci))!;
+    moves.forEach(({ san, uci }, ply) => {
       const key = positionKey(fens[ply]!);
       const options = known.get(key) ?? new Map<string, Taught>();
-      if (!options.has(move.uci)) options.set(move.uci, { ...move, line, ply });
+      if (!options.has(uci)) options.set(uci, { san, uci, line, ply });
       known.set(key, options);
     });
   }
+  return known;
+}
 
+export function yourRecord(lesson: Lesson, reports: GameReport[]): YourRecord {
+  const known = taughtIn(lesson);
   const found = new Map<string, Departure>();
   for (const { game, replay: played, moves } of reports) {
     let inside = false;

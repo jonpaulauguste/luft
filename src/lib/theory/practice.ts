@@ -2,7 +2,7 @@ import type { Card } from '../coach/training';
 import type { Color } from '../types';
 import type { LessonLine } from './lessons';
 
-export const DEPTHS = [10, 15, 20] as const;
+export const DEPTHS = [10, 15, 20, 25] as const;
 export type Depth = (typeof DEPTHS)[number];
 
 /** The line's first moves. One move means both sides. */
@@ -33,10 +33,12 @@ export type Answer =
   | { kind: 'other-line'; name: string }
   /** Strong players often choose it, but it isn't this line. */
   | { kind: 'playable'; games: number }
+  /** Past the shared theory: the engine likes it as much as the move in the game. */
+  | { kind: 'sound' }
   | { kind: 'wrong' };
 
 /** Below this share of games a move is too rare to call a normal choice. */
-const COMMON = 0.1;
+export const COMMON = 0.1;
 
 export function judgeAnswer(
   lines: LessonLine[],
@@ -54,5 +56,7 @@ export function judgeAnswer(
   );
   if (other) return { kind: 'other-line', name: other.name };
   const games = expected.also.find(([san]) => san === move.san)?.[1] ?? 0;
-  return games / expected.of >= COMMON ? { kind: 'playable', games } : { kind: 'wrong' };
+  return games > 0 && games / expected.of >= COMMON
+    ? { kind: 'playable', games }
+    : { kind: 'wrong' };
 }

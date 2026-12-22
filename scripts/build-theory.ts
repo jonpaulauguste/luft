@@ -1,9 +1,12 @@
 // Turns theory/*.md into the lessons the app loads, adding what strong players do.
 // Run `npm run games` first, which downloads the archive.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { moveToSan, replay } from '../src/lib/analysis/position.ts';
+import { Chess } from 'chessops/chess';
+import { makeFen } from 'chessops/fen';
+import { parseUci } from 'chessops/util';
+import { moveToSan, replay, standardUci } from '../src/lib/analysis/position.ts';
 import { positionKey } from '../src/lib/book/key.ts';
-import { unpackMoves } from '../src/lib/masters/codec.ts';
+import { packMoves, unpackMoves } from '../src/lib/masters/codec.ts';
 import type { MasterFile, MasterRow } from '../src/lib/masters/games.ts';
 import { PLAYERS, type PlayerId } from '../src/lib/masters/players.ts';
 import type {
@@ -12,13 +15,14 @@ import type {
   LessonGame,
   LessonMove,
   LessonLine,
+  ModelGame,
 } from '../src/lib/theory/lessons.ts';
-import { moveKey, readLessons, type SourceLesson, type SourceMove } from './lesson-source.ts';
-import { gamesIn, loadPositions, popular } from './positions.ts';
+import { moveKey, readLessons, type SourceLesson, type SourceLine } from './lesson-source.ts';
+import { gamesIn, loadPositions, popular, strongGames } from './positions.ts';
 
 const OUT = new URL('../public/theory/', import.meta.url);
 const INDEX = new URL('../src/lib/theory/index.json', import.meta.url);
-/** Every taught move must have been played at least this often. Traps are exempt. */
+/** Shared theory must have been played at least this often. Traps are exempt. */
 const MIN_GAMES = 5;
 const GAMES_SHOWN = 8;
 const PER_PLAYER = 2;
@@ -43,7 +47,48 @@ for (const { id } of PLAYERS) {
   }
 }
 
-function bakeMove(lesson: SourceLesson, line: LessonLine, move: SourceMove): LessonMove {
+/** The best game each line follows past its shared theory. Move orders before that may differ. */
+async function findModels() {
+  const wanted = lessons.flatMap((lesson) =>
+    lesson.lines
+      .filter((line) => line.shared < line.moves.length)
+      .map((line) => ({ line, tail: line.moves.slice(line.shared).map((move) => move.uci) })),
+  );
+  const byStart = Map.groupBy(wanted, ({ line }) => positionKey(line.moves[line.shared - 1]!.fen));
+  const [first, last] = [
+    Math.min(...wanted.map(({ line }) => line.shared)) - 2,
+    Math.max(...wanted.map(({ line }) => line.shared)) + 2,
+  ];
+  const replays = new Map(played.map(({ player, row }) => [row[11], { player, id: row[0] }]));
+  const found = new Map<SourceLine, { elo: number; model: ModelGame }>();
+  for await (const { game, moves, title } of strongGames()) {
+    const position = Chess.default();
+    for (const [i, text] of moves.slice(0, last).entries()) {
+      position.play(parseUci(text)!);
+      if (i < first) continue;
+      for (const { line, tail } of byStart.get(positionKey(makeFen(position.toSetup()))) ?? []) {
+        const next = position.clone();
+        const follows = tail.every((uci, n) => {
+          const move = parseUci(moves[i + 1 + n] ?? '');
+          if (!move || standardUci(next, move) !== uci) return false;
+          next.play(move);
+          return true;
+        });
+        if (!follows || game.elo <= (found.get(line)?.elo ?? 0)) continue;
+        const replayable = replays.get(packMoves(moves));
+        found.set(line, { elo: game.elo, model: { title, ...replayable } });
+      }
+    }
+  }
+  return found;
+}
+const models = await findModels();
+
+function bakeMove(lesson: SourceLesson, line: SourceLine, ply: number): LessonMove {
+  const move = line.moves[ply]!;
+  const note = lesson.notes.get(moveKey(move));
+  const named = { uci: move.uci, san: move.san, ...(note && { note }) };
+  if (ply >= line.shared) return { ...named, games: 0, of: 0, example: '', also: [] };
   const options = popular(positions, move.fenBefore);
   const of = options.reduce((sum, [, stats]) => sum + gamesIn(stats), 0);
   const stats = options.find(([uci]) => uci === move.uci)?.[1];
@@ -51,11 +96,8 @@ function bakeMove(lesson: SourceLesson, line: LessonLine, move: SourceMove): Les
   if (!line.trap && games < MIN_GAMES) {
     throw new Error(`${lesson.id}, ${line.name}: ${move.san} was only played ${games} times`);
   }
-  const note = lesson.notes.get(moveKey(move));
   return {
-    uci: move.uci,
-    san: move.san,
-    ...(note && { note }),
+    ...named,
     games,
     of,
     example: stats?.[4] ?? '',
@@ -103,8 +145,13 @@ const index: LessonEntry[] = [];
 for (const lesson of lessons) {
   const startKeys = lesson.starts.map(positionKey);
   const lines = lesson.lines.map((source): LessonLine => {
-    const line = { id: source.id, name: source.name, trap: source.trap, moves: [] };
-    return { ...line, moves: source.moves.map((move) => bakeMove(lesson, line, move)) };
+    const { id, name, trap, shared } = source;
+    const model = models.get(source)?.model;
+    if (shared < source.moves.length && !model) {
+      throw new Error(`${lesson.id}, ${name}: no strong game goes on this way`);
+    }
+    const moves = source.moves.map((_, ply) => bakeMove(lesson, source, ply));
+    return { id, name, trap, shared, ...(model && { model }), moves };
   });
   const players = PLAYERS.map(({ id, name }) => ({
     id,

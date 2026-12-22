@@ -175,6 +175,7 @@
           the older half.
         </p>
       {/if}
+      <a class="button progress" href="#/progress">See your progress over time</a>
     </section>
   {/if}
 </div>
@@ -284,6 +285,9 @@
   }
   meter.you::-moz-meter-bar {
     background: var(--accent);
+  }
+  .progress {
+    margin-top: 1.25rem;
   }
   .trend {
     margin-top: 1rem;

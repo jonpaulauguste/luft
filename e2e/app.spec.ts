@@ -76,7 +76,7 @@ test('practice hides the evaluation until solved, then lets you play on', async 
     await page.getByRole('button', { name: 'Show the answer' }).click();
     await page.getByRole('button', { name: 'Next position' }).click();
   }
-  await expect(page.getByRole('img', { name: 'Evaluation hidden until you answer' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Evaluation hidden for now' })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
   await expect(page.getByText('Best moves here')).toHaveCount(0);
   await tap(page, 'h5');
@@ -104,10 +104,12 @@ test('an opening can be learned, then played from memory', async ({ page }) => {
   // Playing the lesson's own move on the board moves the lesson along.
   await move(page, 'e7', 'e5');
   await expect(page.getByRole('heading', { name: '1… e5' })).toBeVisible();
-  await page.getByRole('radio', { name: /^4\.\.\.Bc5/ }).check({ force: true });
-  await page.getByRole('radio', { name: '15 moves' }).check();
-  await page.getByRole('button', { name: /^Qe6/ }).click();
-  await expect(page.getByText(/The line stops here because/)).toBeVisible();
+  await page.getByRole('radio', { name: /^4\.\.\.Bc5 24/ }).check({ force: true });
+  await page.getByRole('radio', { name: '15 moves', exact: true }).check();
+  await expect(
+    page.getByRole('list', { name: 'Moves', exact: true }).getByRole('button'),
+  ).toHaveCount(30);
+  await page.getByRole('radio', { name: '25 moves', exact: true }).check();
 
   await page.getByRole('link', { name: 'Play it', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
@@ -122,25 +124,111 @@ test('an opening can be learned, then played from memory', async ({ page }) => {
   await expect(page.getByText('White played 1. e4')).toBeVisible();
 });
 
-test('finishing an opening line saves your progress', async ({ page }) => {
+test('a line can be finished, then played on against the engine', async ({ page }) => {
   await connect(page);
   await page.goto('/#/openings/vienna/play');
-  const line = [
-    ['e2', 'e4'],
-    ['b1', 'c3'],
-    ['f2', 'f4'],
-    ['f4', 'e5'],
-    ['d1', 'f3'],
-  ];
-  for (const [i, [from, to]] of line.entries()) {
-    await expect(page.getByText(`Move ${i + 1} of 5`)).toBeVisible();
+  await page.getByRole('radio', { name: '10 moves' }).check();
+  const line = 'e2e4 b1c3 f2f4 f4e5 d1f3 d2d3 b2c3 f1e2 f3g3 c3c4'.split(' ');
+  for (const [i, uci] of line.entries()) {
+    await expect(page.getByText(`Move ${i + 1} of 10`)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
-    await move(page, from!, to!);
+    if (i === 5) await expect(page.getByText(/this follows Rapport–Abdusattorov/)).toBeVisible();
+    await move(page, uci.slice(0, 2), uci.slice(2));
   }
   await expect(page.getByRole('heading', { name: 'You know this line' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Play on from here' }).click();
+  await page.getByRole('slider', { name: /^Strength/ }).press('Home');
+  await page.getByRole('button', { name: 'Start the game' }).click();
+  await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+  const moves = page.getByRole('list', { name: 'Moves' }).getByRole('button');
+  await move(page, 'e1', 'd1');
+  await expect(moves).toHaveCount(22, { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Take back' }).click();
+  await expect(moves).toHaveCount(20);
+  // Moving into check isn't allowed, so nothing happens.
+  await move(page, 'e1', 'd2');
+  await expect(moves).toHaveCount(20);
+  await move(page, 'e1', 'f2');
+  await expect(moves).toHaveCount(22, { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Resign' }).click();
+  await expect(page.getByRole('heading', { name: 'You resigned' })).toBeVisible();
+  await expect(page.getByText(/^(Where it turned:|You made no real mistakes.)$/)).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(bar(page)).toBeVisible();
+
   await page.reload();
   await page.goto('/#/openings');
-  await expect(page.getByRole('link', { name: /Vienna Game/ })).toContainText('You know 1 of 3');
+  await expect(page.getByRole('link', { name: /Vienna Game/ })).toContainText('You know 1 of 4');
+});
+
+test('a lesson for Black lets the board open, then takes your move', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings/najdorf/play');
+  await expect(page.getByText('White played 1. e4')).toBeVisible();
+  await move(page, 'c7', 'c5', true);
+  await expect(page.getByText('White played 2. Nf3')).toBeVisible();
+});
+
+test('an engine judges moves once a line follows one game', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings/vienna/play');
+  await page.getByRole('radio', { name: '10 moves' }).check();
+  for (const [i, uci] of ['e2e4', 'b1c3', 'f2f4', 'f4e5', 'd1f3'].entries()) {
+    await expect(page.getByText(`Move ${i + 1} of 10`)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
+    await move(page, uci.slice(0, 2), uci.slice(2));
+  }
+  await expect(page.getByText('Black played 5… f5')).toBeVisible();
+  // Gives away the queen.
+  await move(page, 'f3', 'f5');
+  await expect(page.getByRole('heading', { name: 'Not Qxf5. The move is d3' })).toBeVisible({
+    timeout: 60_000,
+  });
+});
+
+test('your repertoire decides what comes up for review', async ({ page }) => {
+  const slip = { sans: ['e4', 'e5', 'Nc3', 'Nf6', 'a3', 'd5'], color: 'white', result: 'win' };
+  await serveGames(page, [slip, slip, slip]);
+  await connect(page);
+  await waitForAnalysis(page);
+  await page.goto('/#/openings');
+  await page.getByRole('button', { name: 'Add Vienna Game' }).click();
+  await page.getByRole('link', { name: 'Review your openings' }).click();
+  await expect(page.getByText('1 of 2.')).toBeVisible();
+  await expect(page.getByText('you left the lesson here in 3 games')).toBeVisible();
+  await move(page, 'h2', 'h4');
+  await expect(page.getByRole('heading', { name: 'h4 isn’t it' })).toBeVisible();
+  await move(page, 'f2', 'f4');
+  await expect(page.getByRole('heading', { name: 'f4 is the lesson’s move' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('2 of 2.')).toBeVisible();
+  await expect(page.getByText('This line is new to you.')).toBeVisible();
+
+  // The miss comes back later, so only the new line is left. The choice survives a reload.
+  await page.reload();
+  await expect(page.getByText('1 of 1.')).toBeVisible();
+  await page.goto('/#/openings/vienna');
+  await page.getByRole('checkbox', { name: 'I play this with White' }).uncheck();
+  await page.goto('/#/openings');
+  await expect(page.getByRole('button', { name: 'Add Vienna Game' })).toBeVisible();
+});
+
+test('progress is drawn, and readable as a table', async ({ page }) => {
+  await connect(page);
+  await waitForAnalysis(page);
+  await page.getByRole('link', { name: 'See your progress over time' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your progress');
+  const rapid = page
+    .getByRole('figure')
+    .filter({ has: page.getByRole('heading', { name: 'Rapid' }) });
+  await expect(rapid.getByRole('img')).toHaveAccessibleName(/^Rapid, from 1000 to 1000/);
+  await rapid.getByText('Show as a table').click();
+  await expect(rapid.getByRole('row').nth(1)).toContainText('1000');
+  await page.getByRole('checkbox', { name: 'Bullet' }).uncheck();
+  await expect(page.getByRole('heading', { name: 'Bullet' })).toHaveCount(0);
 });
 
 test('grandmaster games can be filtered, replayed and traced to a lesson', async ({ page }) => {
@@ -357,6 +445,8 @@ for (const scheme of ['light', 'dark'] as const) {
       'masters',
       master,
       'train',
+      'train/openings',
+      'progress',
       'settings',
     ]) {
       await page.goto(`/#/${route}`);
@@ -364,6 +454,8 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('button', { name: /evaluated/ }).first()).toBeVisible();
       if (route === 'openings/italian')
         await expect(page.getByText(/tournament games/)).toBeVisible();
+      if (route === 'train/openings')
+        await expect(page.getByText(/^\d+ of \d+\.$|Nothing to review yet/)).toBeVisible();
       if (route === master)
         await expect(page.getByRole('link', { name: 'Learn the Italian Game' })).toBeVisible();
       await check(route);
@@ -371,6 +463,15 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: 'Show the answer' }).click();
         await expect(page.getByRole('button', { name: /evaluated/ }).first()).toBeVisible();
         await check('train, answered');
+      }
+      if (route === 'openings/italian') {
+        await page.getByRole('list', { name: 'Moves' }).getByRole('button').last().click();
+        await page.getByRole('button', { name: 'Play on from here' }).click();
+        await check('play on, setup');
+        await page.getByRole('button', { name: 'Start the game' }).click();
+        await check('play on, playing');
+        await page.getByRole('button', { name: 'Resign' }).click();
+        await check('play on, over');
       }
     }
   });

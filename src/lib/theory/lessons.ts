@@ -7,7 +7,10 @@ export interface LessonMove {
   uci: string;
   san: string;
   note?: string;
-  /** How many games between strong players chose it, and how many reached the position. */
+  /**
+   * How many games between strong players chose it, and how many reached the position.
+   * Both are 0 once the line follows a single game.
+   */
   games: number;
   of: number;
   /** The highest-rated pairing that played it. */
@@ -21,7 +24,18 @@ export interface LessonLine {
   name: string;
   /** Shows a mistake to avoid, so it isn't something to practise. */
   trap: boolean;
+  /** How many of the moves are shared theory. The rest follow the model game. */
+  shared: number;
+  model?: ModelGame;
   moves: LessonMove[];
+}
+
+export interface ModelGame {
+  /** For example "Carlsen–Caruana, 2022". */
+  title: string;
+  /** Where to replay it, if one of the featured players was in it. */
+  player?: PlayerId;
+  id?: string;
 }
 
 export interface LessonGame {

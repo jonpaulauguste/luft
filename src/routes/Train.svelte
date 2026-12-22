@@ -1,12 +1,11 @@
 <script lang="ts">
   import { INITIAL_FEN } from 'chessops/fen';
   import { onDestroy, untrack } from 'svelte';
-  import { DEEP_NODES } from '../lib/analysis/analyze';
   import type { Mistake } from '../lib/analysis/insights';
   import { THRESHOLDS, winChance } from '../lib/analysis/judge';
-  import { finalEvaluation, lineToText, moveToSan, replay } from '../lib/analysis/position';
+  import { lineToText, moveToSan } from '../lib/analysis/position';
   import { nextCard, trainingQueue } from '../lib/coach/training';
-  import { Engine } from '../lib/engine/engine';
+  import { Scales } from '../lib/engine/weigh';
   import { app } from '../lib/state/app.svelte';
   import { Explorer } from '../lib/state/explorer.svelte';
   import { speeds } from '../lib/state/speeds.svelte';
@@ -17,14 +16,15 @@
   import Progress from '../lib/ui/Progress.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
+  import TrainTabs from '../lib/ui/TrainTabs.svelte';
   import Verdict from '../lib/ui/Verdict.svelte';
 
   type Outcome = 'best' | 'good' | 'wrong' | 'shown';
   /** One rank of the board. */
   const ROUND = 8;
 
-  let engine: Engine | null = null;
-  onDestroy(() => engine?.stop());
+  const scales = new Scales();
+  onDestroy(() => scales.stop());
 
   const queue = () => trainingQueue(app.chosenReports, app.cards, Date.now());
   let current = $state.raw<Mistake | null>(queue()[0] ?? null);
@@ -102,20 +102,14 @@
     }
     checking = true;
     try {
-      const reached = replay([uci], fen)!.fens[1]!;
-      let result = finalEvaluation(reached);
-      if (!result) {
-        engine ??= new Engine();
-        result = await engine.evaluate(reached, DEEP_NODES);
-      }
+      const before = winChance(evaluation.score, color);
+      const after = await scales.chanceAfter(fen, uci);
       if (current !== asked) return;
-      const lost = winChance(evaluation.score, color) - winChance(result.score, color);
-      const good = lost < THRESHOLDS.inaccuracy;
+      const good = before - after < THRESHOLDS.inaccuracy;
       outcome = good ? 'good' : 'wrong';
       if (!good) explorer.leave();
       record(good);
     } catch {
-      engine = null;
       failed = true;
       explorer.leave();
     } finally {
@@ -169,8 +163,9 @@
     <h1>Practice your own positions</h1>
     <SpeedFilter />
   </div>
-  {#if current || roundOver}
-    <div class="head-row">
+  <div class="head-row">
+    <TrainTabs current="mistakes" />
+    {#if current || roundOver}
       <ol
         class="rank"
         aria-label="This round: {round.filter(Boolean).length} of {round.length} solved first try"
@@ -192,8 +187,8 @@
         {#if streak > 1}<strong>{streak} in a row.</strong>{/if}
         {count(remaining, 'position')} ready
       </p>
-    </div>
-  {/if}
+    {/if}
+  </div>
 </header>
 
 <div class="sheet">
@@ -216,7 +211,7 @@
     <NoneChosen />
   {:else if !current || !report || !fen || !evaluation}
     <div class="empty stack">
-      {#if [...app.cards.keys()].some((id) => !id.startsWith('line:'))}
+      {#if [...app.cards.keys()].some((id) => app.reports.has(id.split(':')[0]!))}
         <h2>You’re done for now</h2>
         <p>Positions come back after longer and longer breaks as you solve them.</p>
       {:else}

@@ -1,10 +1,11 @@
 import * as v from 'valibot';
 import { ANALYSIS_VERSION } from '../analysis/analyze';
 import { practisedAt, type Card } from '../coach/training';
-import { AnalysisSchema, CardSchema, GameSchema, UsernameSchema } from '../db/backup';
+import { AnalysisSchema, CardSchema, ChoiceSchema, GameSchema, UsernameSchema } from '../db/backup';
+import type { Choice } from '../theory/repertoire';
 import type { Analysis, Game } from '../types';
 
-export type Kind = 'username' | 'game' | 'analysis' | 'card';
+export type Kind = 'username' | 'game' | 'analysis' | 'card' | 'repertoire';
 /** Names one version of one thing. The higher revision wins. */
 export interface RecordKey {
   kind: Kind;
@@ -16,10 +17,11 @@ export type SyncRecord = { id: string; revision: number } & (
   | { kind: 'game'; data: Game }
   | { kind: 'analysis'; data: Analysis }
   | { kind: 'card'; data: Card }
+  | { kind: 'repertoire'; data: Choice }
 );
 
 /** The order they're sent in, so an analysis never arrives before its game. */
-export const KINDS: Kind[] = ['username', 'game', 'analysis', 'card'];
+export const KINDS: Kind[] = ['username', 'game', 'analysis', 'card', 'repertoire'];
 
 // Usernames and games never change, so any copy will do.
 export const recordOf = {
@@ -37,6 +39,12 @@ export const recordOf = {
     revision: Math.max(0, Math.round(practisedAt(data))),
     data,
   }),
+  repertoire: (data: Choice): SyncRecord => ({
+    kind: 'repertoire',
+    id: data.id,
+    revision: Math.max(0, Math.round(data.changed)),
+    data,
+  }),
 };
 
 const SCHEMAS = {
@@ -44,6 +52,7 @@ const SCHEMAS = {
   game: GameSchema,
   analysis: AnalysisSchema,
   card: CardSchema,
+  repertoire: ChoiceSchema,
 };
 
 /** Checks something that came from outside. Null if it isn't what it claims to be. */

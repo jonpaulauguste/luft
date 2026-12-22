@@ -18,7 +18,10 @@ export interface Evaluator {
  * looks like a mistake. A deeper look can shift a neighbouring move's verdict, so this
  * repeats until every reported mistake rests on two deep searches.
  */
-export async function analyzeGame(game: Game, evaluator: Evaluator): Promise<Analysis> {
+export async function analyzeGame(
+  game: Pick<Game, 'id' | 'moves'>,
+  evaluator: Evaluator,
+): Promise<Analysis> {
   const played = replay(game.moves);
   if (!played) throw new Error('Game contains an illegal move');
   const { fens, moves, end } = played;
