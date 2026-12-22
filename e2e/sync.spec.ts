@@ -108,3 +108,15 @@ test('a new account has to confirm its email first', async ({ page }) => {
   await signIn(page);
   await synced(page);
 });
+
+test('closed sign-ups are explained before asking for anything', async ({ page }) => {
+  const server = new FakeSupabase();
+  server.signUps = false;
+  await server.serve(page.context());
+  await serveGames(page);
+  await connect(page);
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await expect(page.getByRole('alert')).toContainText('New accounts aren’t open yet');
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});

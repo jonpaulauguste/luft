@@ -11,8 +11,8 @@ Enter your chess.com username and Luft will:
   from any position, with an evaluation bar and the engine's three best lines alongside.
 - **Openings**: teach you 20 popular openings in 125 lines, up to 25 moves deep. Learn a line with
   the idea behind its key moves, play it from memory with a board that answers any good move, then
-  play on from there against Stockfish at a
-  strength you choose. Mark the openings you play as your repertoire.
+  play on from there against Stockfish at a strength you choose. Mark the
+  openings you play as your repertoire.
 - **Masters**: replay tournament games by 12 of the world's best players, and try your own moves.
 - **Train**: turn your mistakes into exercises that come back after longer and longer breaks. A
   second tab reviews your openings: lines that are due, then positions where you left a lesson in your
@@ -84,16 +84,22 @@ npm run lint && npm run check && npm test && npm run e2e
 
 ## Hosting it
 
-Vercel builds every push: `main` goes to the main address, other branches get a preview. Both open
-only with the owner's Vercel login. `api/chesscom.ts` is the hosted version of the chess.com relay.
-Anyone who can open a hosted copy must also be able to get its source code, under the licence below.
+Vercel builds every push: `main` goes to the main address, other branches get a preview that needs the
+owner's login. `api/chesscom.ts` is the hosted version of the chess.com relay. Vercel's cache keeps its
+answers, for a day once a month is over and for a minute before that. A firewall rule on
+`/api/chesscom` limits how often one visitor can ask.
+
+Anyone who can open a hosted copy must also be able to get its source code, under the licence below. If
+you host a changed copy, point `src/lib/site.ts` to your own code and check that the privacy page
+(`src/routes/Privacy.svelte`) still tells the truth.
 
 ### Sync
 
 `.env` holds the Supabase address and its publishable key, which are public by design. The rules in
 `supabase/migrations` do the protecting: you can only reach your own records, and once one account is
 confirmed the database refuses any other. To use your own project, run the migrations there, oldest
-first, and change `.env`. In Supabase, set **Authentication → URL Configuration → Site URL** to the address of your copy,
+first, and change `.env`. Turn off **Allow new users to sign up** in Supabase's sign-in settings once you
+have your account, and Luft tells visitors that accounts are closed. In Supabase, set **Authentication → URL Configuration → Site URL** to the address of your copy,
 so links in emails lead back to it.
 
 Changes are saved on the device first and sent afterwards. If two devices changed the same thing, the

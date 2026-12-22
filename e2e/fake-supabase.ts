@@ -15,6 +15,7 @@ export class FakeSupabase {
   rows = new Map<string, Row>();
   down = false;
   confirmed = true;
+  signUps = true;
   #seq = 0;
 
   async serve(context: BrowserContext) {
@@ -46,6 +47,7 @@ export class FakeSupabase {
 
   #auth(url: URL, body: typeof OWNER): [unknown, number] {
     const user = { id: 'owner', email: OWNER.email, identities: [{}] };
+    if (url.pathname.endsWith('/settings')) return [{ disable_signup: !this.signUps }, 200];
     if (url.pathname.endsWith('/signup')) {
       this.confirmed = false;
       return [user, 200];

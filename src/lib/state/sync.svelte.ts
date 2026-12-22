@@ -9,6 +9,8 @@ const AUTH_TEXT: Record<AuthProblem, string> = {
   unconfirmed: 'Confirm your email first. Open the link in the email from Supabase.',
   exists: 'That email already has an account. Sign in instead.',
   taken: 'Couldn’t create an account. Luft allows only one, so sign in if you already have it.',
+  closed:
+    'New accounts aren’t open yet. Everything else works without one, and a backup moves your data to another device.',
   weak: 'Choose a different password. A longer one is safer.',
   'not-allowed': 'Supabase can’t send to that address. Use the email of your Supabase account.',
   busy: 'Too many tries. Wait an hour, then try again.',
@@ -153,6 +155,8 @@ class Sync {
     await this.now();
     void app.resume();
   }
+  /** Asks before anyone types in an email for nothing. */
+  canSignUp = () => this.#ask((api) => api.checkSignUps());
   async signUp(email: string, password: string) {
     this.email = email;
     if (await this.#ask((api) => api.signUp(email, password))) this.stage = 'confirm';
