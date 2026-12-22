@@ -4,11 +4,11 @@ import { parseInfo, type EngineInfo } from './uci';
 /** The part of Worker we use, so tests can stand in for it. */
 export type EngineWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
 
-const startWorker = (): EngineWorker =>
+export const startWorker = (): EngineWorker =>
   new Worker(new URL('engine/stockfish-19-lite-single.js', document.baseURI));
 
 /** The longest saved line. Longer ones only take up storage. */
-const LINE_LENGTH = 10;
+export const LINE_LENGTH = 10;
 
 /** One Stockfish worker. Handles one position at a time. */
 export class Engine {

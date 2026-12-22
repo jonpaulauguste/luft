@@ -50,69 +50,74 @@
   }
 </script>
 
-<div class="page-head"><h1>Settings</h1></div>
+<header class="page-head"><h1>Settings</h1></header>
 
-<div class="sections">
-  <section class="stack">
-    <h2>Appearance</h2>
-    <fieldset>
-      <legend class="visually-hidden">Theme</legend>
-      {#each THEMES as [value, label] (value)}
-        <label><input type="radio" name="theme" {value} bind:group={theme.value} /> {label}</label>
-      {/each}
-    </fieldset>
-  </section>
+<div class="sheet">
+  <div class="sections">
+    <section class="stack">
+      <h2>Appearance</h2>
+      <fieldset>
+        <legend class="visually-hidden">Theme</legend>
+        {#each THEMES as [value, label] (value)}
+          <label>
+            <input type="radio" name="theme" {value} bind:group={theme.value} />
+            {label}
+          </label>
+        {/each}
+      </fieldset>
+    </section>
 
-  <section class="stack">
-    <h2>Backup</h2>
-    <p>
-      Your games, analysis and practice progress live only in this browser. Save a copy to move them
-      or keep them safe.
-    </p>
-    <div class="row">
-      <button class="button" onclick={download}>Save a backup</button>
-      <label class="button file">
-        Restore a backup
-        <input type="file" accept="application/json,.json" onchange={restore} />
-      </label>
-    </div>
-    <p class="soft">Restoring replaces everything that’s here now.</p>
-    {#if message}<p class={{ error: !message.ok }} role="status">{message.text}</p>{/if}
-  </section>
-
-  <section class="stack">
-    <h2>Account</h2>
-    <p>
-      Reading games from chess.com player <strong>{app.username}</strong>. To use another account,
-      remove this one first.
-    </p>
-    {#if confirming}
+    <section class="stack">
+      <h2>Backup</h2>
       <p>
-        <strong>This deletes {count(app.games.length, 'game')} and your practice progress</strong> from
-        this browser. Your chess.com account isn’t touched.
+        Your games, analysis and practice progress live only in this browser. Save a copy to move
+        them or keep them safe.
       </p>
       <div class="row">
-        <button class="button danger" onclick={remove}>Remove everything</button>
-        <button class="button" onclick={() => (confirming = false)}>Keep it</button>
+        <button class="button" onclick={download}>Save a backup</button>
+        <label class="button file">
+          Restore a backup
+          <input type="file" accept="application/json,.json" onchange={restore} />
+        </label>
       </div>
-    {:else}
-      <button class="button" onclick={() => (confirming = true)}>Remove account and data</button>
-    {/if}
-  </section>
+      <p class="soft">Restoring replaces everything that’s here now.</p>
+      {#if message}<p class={{ error: !message.ok }} role="status">{message.text}</p>{/if}
+    </section>
 
-  <section class="stack">
-    <h2>About</h2>
-    <p>
-      Luft isn’t affiliated with chess.com. Master games come from the
-      <a href="https://database.lichess.org/#broadcasts" target="_blank" rel="noreferrer">
-        Lichess broadcast archive
-      </a>
-      and are shared under
-      <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">
-        CC BY-SA 4.0
-      </a>. Analysis is by Stockfish 19.
-    </p>
-  </section>
+    <section class="stack">
+      <h2>Account</h2>
+      <p>
+        Reading games from chess.com player <strong>{app.username}</strong>. To use another account,
+        remove this one first.
+      </p>
+      {#if confirming}
+        <p>
+          <strong>This deletes {count(app.games.length, 'game')} and your practice progress</strong> from
+          this browser. Your chess.com account isn’t touched.
+        </p>
+        <div class="row">
+          <button class="button danger" onclick={remove}>Remove everything</button>
+          <button class="button" onclick={() => (confirming = false)}>Keep it</button>
+        </div>
+      {:else}
+        <button class="button" onclick={() => (confirming = true)}>Remove account and data</button>
+      {/if}
+    </section>
+
+    <section class="stack">
+      <h2>About</h2>
+      <p>
+        Luft isn’t affiliated with chess.com. Master games come from the
+        <a href="https://database.lichess.org/#broadcasts" target="_blank" rel="noreferrer">
+          Lichess broadcast archive
+        </a>
+        and are shared under
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">
+          CC BY-SA 4.0
+        </a>. Analysis is by Stockfish 19.
+      </p>
+    </section>
+  </div>
 </div>
 
 <style>

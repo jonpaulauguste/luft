@@ -1,12 +1,14 @@
 import { ANALYSIS_VERSION, analyzeGame } from '../analysis/analyze';
 import { reportOn, type GameReport } from '../analysis/insights';
 import { ChessComError, normalizeUsername, type ChessComErrorKind } from '../chesscom/client';
-import { fetchNewer, fetchOlder, PAGE_SIZE } from '../chesscom/sync';
+import { fetchNewer, fetchOlder } from '../chesscom/sync';
 import type { Card } from '../coach/training';
 import * as db from '../db/db';
 import type { Backup } from '../db/backup';
 import { EnginePool } from '../engine/pool';
 import type { Analysis, Game } from '../types';
+import { nextToAnalyze } from './queue';
+import { speeds } from './speeds.svelte';
 
 export const ERROR_TEXT: Record<ChessComErrorKind, string> = {
   'invalid-name': 'That isn’t a chess.com username. Use letters, numbers, hyphens or underscores.',
@@ -40,6 +42,10 @@ class App {
   engineError = $state<string | null>(null);
 
   waiting = $derived(this.games.filter((game) => !this.reports.has(game.id)).length);
+
+  /** Only the speeds you've chosen. Everything you see is based on these. */
+  chosenGames = $derived(this.games.filter(speeds.includes));
+  chosenReports = $derived([...this.reports.values()].filter(({ game }) => speeds.includes(game)));
 
   #pool: EnginePool | null = null;
   #running = false;
@@ -83,11 +89,11 @@ class App {
   async connect(input: string) {
     await this.#sync(async () => {
       const username = normalizeUsername(input);
-      const games = await fetchOlder(username);
+      const { games, reachedStart } = await fetchOlder(username, Infinity, speeds.includes);
       await db.saveUsername(username);
       await this.#add(games);
       this.username = username;
-      this.reachedStart = games.length < PAGE_SIZE;
+      this.reachedStart = reachedStart;
       // Ask the browser not to clear our data when space runs low.
       void navigator.storage?.persist?.();
     });
@@ -98,16 +104,20 @@ class App {
       const newest = this.games[0];
       const games = newest
         ? await fetchNewer(this.username!, newest.endTime)
-        : await fetchOlder(this.username!);
+        : (await fetchOlder(this.username!)).games;
       await this.#add(games);
     });
   }
 
   async loadOlder() {
     await this.#sync(async () => {
-      const games = await fetchOlder(this.username!, this.games.at(-1)?.endTime);
+      const { games, reachedStart } = await fetchOlder(
+        this.username!,
+        this.games.at(-1)?.endTime,
+        speeds.includes,
+      );
       await this.#add(games);
-      this.reachedStart = games.length < PAGE_SIZE;
+      this.reachedStart = reachedStart;
     });
   }
 
@@ -160,7 +170,7 @@ class App {
     await navigator.locks.request('luft-analysis', async () => {
       try {
         for (;;) {
-          const game = this.games.find((candidate) => !this.reports.has(candidate.id));
+          const game = nextToAnalyze(this.games, this.reports, speeds.includes);
           if (!game || this.paused) break;
           this.analyzingId = game.id;
           this.#pool ??= new EnginePool();

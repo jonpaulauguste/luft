@@ -13,7 +13,7 @@
 </script>
 
 <nav aria-label="Main">
-  <span class="name">Luft</span>
+  <span class="name display">Luft</span>
   <ul>
     {#each pages as [page, label] (page)}
       <li><a href="#/{page}" aria-current={page === current ? 'page' : undefined}>{label}</a></li>
@@ -26,37 +26,35 @@
     position: sticky;
     top: 0;
     align-self: start;
-    padding: 2.5rem 0 0 1.5rem;
+    padding: 2.25rem 1rem 0;
   }
   .name {
     display: block;
     margin-bottom: 1.75rem;
-    padding-left: 1.5rem;
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.03em;
+    padding-left: 0.9rem;
+    font-size: 2.5rem;
+  }
+  ul {
+    display: grid;
+    gap: 0.25rem;
   }
   a {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    min-height: 2.75rem;
-    color: var(--ink-soft);
+    min-height: 2.9rem;
+    padding: 0 0.9rem;
+    border-radius: var(--radius);
+    font-family: var(--display);
+    font-size: 1.2rem;
     font-weight: 600;
     text-decoration: none;
   }
-  a::before {
-    width: 0.75rem;
-    height: 0.75rem;
-    content: '';
+  a:hover {
+    background: color-mix(in srgb, var(--on-page) 16%, transparent);
   }
-  a:hover,
   a[aria-current] {
-    color: var(--ink);
-  }
-  a[aria-current]::before {
     background: var(--luft);
-    outline: 1px solid var(--ink);
+    color: var(--on-luft);
   }
   @media (max-width: 800px) {
     nav {
@@ -66,27 +64,19 @@
       bottom: 0;
       left: 0;
       z-index: 5;
-      padding: 0 0 env(safe-area-inset-bottom);
-      border-top: 1px solid var(--line);
-      background: var(--surface);
+      padding: 0.35rem 0.35rem max(0.35rem, env(safe-area-inset-bottom));
+      background: var(--page);
     }
     .name {
       display: none;
     }
     ul {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(5, auto);
+      justify-content: space-between;
     }
     a {
-      flex-direction: column;
-      gap: 0.25rem;
-      justify-content: center;
-      min-height: 3.5rem;
-      font-size: 0.8125rem;
-    }
-    a::before {
-      width: 0.5rem;
-      height: 0.5rem;
+      padding: 0 0.6rem;
+      font-size: 1rem;
     }
   }
 </style>

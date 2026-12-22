@@ -45,7 +45,23 @@ test('from username to review, openings and practice', async ({ page }) => {
   await expect(page.getByText('2 positions ready')).toBeVisible();
 });
 
-test('practice accepts moves made on the board', async ({ page }) => {
+/** Taps a square, seen from White's side unless told otherwise. */
+async function tap(page: Page, square: string, flipped = false) {
+  const board = page.locator('.sheet cg-board').first();
+  const box = (await board.boundingBox())!;
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]) - 1;
+  await board.click({
+    position: {
+      x: (((flipped ? 7 - file : file) + 0.5) * box.width) / 8,
+      y: (((flipped ? rank : 7 - rank) + 0.5) * box.height) / 8,
+    },
+  });
+}
+const bar = (page: Page) => page.getByRole('img', { name: /^Evaluation: / });
+const board = (page: Page) => page.getByRole('img', { name: /FEN/ });
+
+test('practice hides the evaluation until solved, then lets you play on', async ({ page }) => {
   await connect(page);
   await waitForAnalysis(page);
   await page.goto('/#/train');
@@ -55,15 +71,104 @@ test('practice accepts moves made on the board', async ({ page }) => {
     await page.getByRole('button', { name: 'Show the answer' }).click();
     await page.getByRole('button', { name: 'Next position' }).click();
   }
-  const board = page.locator('cg-board');
-  const box = (await board.boundingBox())!;
-  const square = (file: number, rank: number) => ({
-    x: ((file + 0.5) * box.width) / 8,
-    y: ((8 - rank + 0.5) * box.height) / 8,
-  });
-  await board.click({ position: square(7, 5) });
-  await board.click({ position: square(5, 7) });
+  await expect(page.getByRole('img', { name: 'Evaluation hidden until you answer' })).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByText('Best moves here')).toHaveCount(0);
+  await tap(page, 'h5');
+  await tap(page, 'f7');
   await expect(page.getByRole('heading', { name: 'Qxf7# is the strongest move' })).toBeVisible();
+  await expect(bar(page)).toHaveAccessibleName('Evaluation: White has won');
+
+  // Go back to the puzzle and try something worse.
+  await page.keyboard.press('ArrowLeft');
+  await tap(page, 'h5');
+  await tap(page, 'e2');
+  await expect(page.getByRole('heading', { name: /^Qe2 is/ })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Back to the answer' }).click();
+  await expect(page.getByRole('heading', { name: 'Qxf7# is the strongest move' })).toBeVisible();
+});
+
+test('review lets you try moves, follow engine lines and return', async ({ page }) => {
+  await connect(page);
+  await waitForAnalysis(page);
+  // After 1. e4 e5 2. Qh5 Ke7, seen from Black's side.
+  await page.goto('/#/games/00000000-0000-4000-8000-000000000001/4');
+  await expect(page.getByRole('heading', { name: 'Ke7 is a blunder' })).toBeVisible();
+  await expect(bar(page)).toHaveAccessibleName('Evaluation: White mates in 1');
+
+  await page.getByRole('button', { name: 'Try another move' }).click();
+  await expect(page.getByRole('heading', { name: 'Find something better than Ke7' })).toBeVisible();
+  await tap(page, 'b8', true);
+  await tap(page, 'c6', true);
+  await expect(page.getByRole('heading', { name: /^Nc6 is (fine|the engine)/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  await page.getByLabel('Or type a move to try').fill('Bc4');
+  await page.getByRole('button', { name: 'Try move' }).click();
+  await expect(board(page)).toHaveAccessibleName(/4P3|2B1P3/);
+  await expect(page.getByRole('list', { name: 'Moves you’re trying' })).toHaveText(
+    /2…\s*Nc6\s*3\.\s*Bc4/,
+  );
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('button', { name: 'Nc6', exact: true }).first()).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Ke7 is a blunder' })).toBeVisible();
+
+  await page.getByRole('button', { name: /^Play 3\. Qxe5#/ }).click();
+  await expect(bar(page)).toHaveAccessibleName('Evaluation: White has won');
+  await page.getByRole('button', { name: 'Back to the game' }).click();
+
+  await page.getByRole('switch', { name: 'Show evaluation' }).uncheck();
+  await expect(bar(page)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Ke7 is a blunder' })).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+});
+
+test('asks which piece a pawn becomes', async ({ page }) => {
+  await connect(page);
+  await waitForAnalysis(page);
+  await page.goto('/#/games/00000000-0000-4000-8000-000000000001/0');
+  // March the h-pawn through to g8, seen from Black's side.
+  for (const move of ['h4', 'g5', 'hxg5', 'h6', 'gxh6', 'Nc6', 'h7', 'e6']) {
+    await page.getByLabel('Or type a move to try').fill(move);
+    await page.getByRole('button', { name: 'Try move' }).click();
+  }
+  const pick = async (choice: string) => {
+    await tap(page, 'h7', true);
+    await tap(page, 'g8', true);
+    await page.getByRole('dialog').getByRole('button', { name: choice }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await pick('Cancel');
+  await expect(board(page)).toHaveAccessibleName(/pppp1p1P/);
+  await pick('Knight');
+  await expect(page.getByRole('button', { name: 'hxg8=N' })).toBeVisible();
+});
+
+test('one speed filter applies everywhere and is remembered', async ({ page }) => {
+  await connect(page);
+  await waitForAnalysis(page);
+  await page.getByRole('checkbox', { name: 'Bullet' }).uncheck();
+  await expect(page.getByText('Based on 2 analyzed games.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Based on 2 analyzed games.')).toBeVisible();
+  await page.goto('/#/games');
+  await expect(page.getByRole('link', { name: /opponent-2 / })).toBeVisible();
+  await expect(page.getByRole('link', { name: /opponent-1 / })).toHaveCount(0);
+  await page.goto('/#/train');
+  await expect(page.getByText('2 positions ready')).toBeVisible();
+  await page.goto('/#/openings');
+  await expect(page.getByRole('row', { name: /^Kings Pawn/ })).toContainText('1');
+
+  for (const name of ['Blitz', 'Daily']) await page.getByRole('checkbox', { name }).uncheck();
+  await expect(page.getByRole('checkbox', { name: 'Rapid' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Daily' }).check();
+  await page.getByRole('checkbox', { name: 'Rapid' }).uncheck();
+  await expect(page.getByRole('heading', { name: 'No daily games yet' })).toBeVisible();
 });
 
 test('keeps everything after a reload, even one in the middle of analysis', async ({ page }) => {
@@ -141,8 +246,15 @@ for (const scheme of ['light', 'dark'] as const) {
     const review = 'games/00000000-0000-4000-8000-000000000001/4';
     for (const route of ['coach', 'games', review, 'openings', 'train', 'settings']) {
       await page.goto(`/#/${route}`);
+      if (route === review)
+        await expect(page.getByRole('button', { name: /evaluated/ }).first()).toBeVisible();
       if (route === 'openings') await expect(page.getByText(/tournament games/)).toBeVisible();
       await check(route);
+      if (route === 'train') {
+        await page.getByRole('button', { name: 'Show the answer' }).click();
+        await expect(page.getByRole('button', { name: /evaluated/ }).first()).toBeVisible();
+        await check('train, answered');
+      }
     }
   });
 }

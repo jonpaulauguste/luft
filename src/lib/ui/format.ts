@@ -1,4 +1,4 @@
-import type { Game } from '../types';
+import type { Evaluation, Game } from '../types';
 
 const DATE = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
@@ -26,3 +26,23 @@ const ENDINGS: Record<string, string> = {
 };
 export const describeResult = (game: Game) =>
   [RESULT_TEXT[game.result], ENDINGS[game.ending]].filter(Boolean).join(' ');
+
+/** "+1.4" when White is better by that many pawns, "M3" for mate in three, minus for Black. */
+export function formatScore({ score: { type, value }, line }: Evaluation): string {
+  if (type === 'cp') {
+    const pawns = (Math.abs(value) / 100).toFixed(1);
+    return pawns === '0.0' ? pawns : `${value > 0 ? '+' : '−'}${pawns}`;
+  }
+  if (line.length === 0) return value > 0 ? '1–0' : '0–1';
+  return `${value < 0 ? '−' : ''}M${Math.abs(value)}`;
+}
+
+/** The same for screen readers, in words. */
+export function describeScore({ score: { type, value }, line }: Evaluation): string {
+  const side = value > 0 ? 'White' : 'Black';
+  if (type === 'mate') {
+    return line.length === 0 ? `${side} has won` : `${side} mates in ${Math.abs(value)}`;
+  }
+  if (Math.abs(value) < 30) return 'About equal';
+  return `${side} is better by ${(Math.abs(value) / 100).toFixed(1)} pawns`;
+}

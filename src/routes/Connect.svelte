@@ -21,7 +21,7 @@
 
 <div class="welcome">
   <div class="stack">
-    <p class="name">Luft</p>
+    <p class="name display">Luft</p>
     <h1>See what your own games are trying to teach you</h1>
     <p class="lead">
       Luft reads your finished chess.com games, finds the mistakes that cost you most, and compares
@@ -41,12 +41,12 @@
           aria-describedby="username-help"
           aria-invalid={app.syncError ? 'true' : undefined}
         />
-        <button class="button primary" disabled={app.syncing}>
+        <button class="button" disabled={app.syncing}>
           {app.syncing ? 'Getting your games…' : 'Get my games'}
         </button>
       </div>
       {#if app.syncError}<p class="error" role="alert">{app.syncError}</p>{/if}
-      <p id="username-help" class="soft">
+      <p id="username-help">
         No password needed. Finished games are public, and your analysis stays in this browser.
       </p>
     </form>
@@ -63,12 +63,12 @@
         />
       </div>
     </div>
-    <figcaption class="soft">
+    <figcaption>
       Luft is German for air. In chess, it’s the square you open so your king can breathe.
     </figcaption>
   </figure>
 </div>
-<footer class="soft">Luft isn’t affiliated with chess.com.</footer>
+<footer>Luft isn’t affiliated with chess.com.</footer>
 
 <style>
   .welcome {
@@ -82,14 +82,12 @@
     padding: 3rem 2rem;
   }
   .name {
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.03em;
+    font-size: 2.5rem;
   }
   h1 {
-    max-width: 15ch;
-    font-size: clamp(2.25rem, 5vw, 3.75rem);
-    line-height: 1.05;
+    max-width: 14ch;
+    font-size: clamp(2.75rem, 6.5vw, 5rem);
+    line-height: 0.98;
   }
   .lead {
     max-width: 34rem;
@@ -102,14 +100,24 @@
   label {
     font-weight: 600;
   }
+  .button {
+    background: var(--ink);
+    color: var(--sheet);
+  }
   .field {
     width: min(17rem, 100%);
+  }
+  .error {
+    padding: 0.4rem 0.8rem;
+    border-radius: 0.6rem;
+    background: var(--blunder-fill);
+    color: #ffffff;
   }
   .corner {
     position: relative;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: var(--radius);
+    border-radius: 2.5rem;
   }
   .full {
     position: absolute;

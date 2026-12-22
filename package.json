@@ -1,6 +1,6 @@
 {
   "name": "luft",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A personal chess coach that learns from your own games.",
   "license": "GPL-3.0-or-later",
@@ -23,6 +23,7 @@
     "book": "node --experimental-strip-types scripts/build-book.ts"
   },
   "dependencies": {
+    "@fontsource-variable/fredoka": "5.3.1",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@lichess-org/chessground": "10.1.1",
     "chessops": "0.15.2",

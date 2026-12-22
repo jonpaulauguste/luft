@@ -21,6 +21,11 @@
     settings: 'Settings',
   };
   const route = $derived(router.route);
+  const section = $derived(route.page === 'review' ? 'games' : route.page);
+  // Picks the colour in app.css. The welcome page uses Coach's.
+  $effect.pre(() => {
+    document.documentElement.dataset.page = app.username ? section : 'coach';
+  });
 </script>
 
 <svelte:head>
@@ -48,7 +53,7 @@
     Skip to content
   </a>
   <div class="frame">
-    <Nav current={route.page === 'review' ? 'games' : route.page} />
+    <Nav current={section} />
     <main id="main" tabindex="-1">
       {#if route.page === 'review'}
         {#key route.id}
@@ -81,27 +86,26 @@
     z-index: 10;
     padding: 0.75rem 1rem;
     background: var(--surface);
+    color: var(--ink);
   }
   .skip:focus {
     left: 0;
   }
   .frame {
+    --gutter: clamp(1rem, 4vw, 3.5rem);
     display: grid;
-    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-columns: 12.5rem minmax(0, 1fr);
     min-height: 100dvh;
   }
   .frame main {
-    width: 100%;
-    max-width: 76rem;
-    padding: 2.5rem 3rem 4rem;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
     outline: none;
   }
   @media (max-width: 800px) {
     .frame {
-      display: block;
-    }
-    .frame main {
-      padding: 1.5rem 1rem 6rem;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>
