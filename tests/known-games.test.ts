@@ -4,6 +4,7 @@ import { reportOn } from '../src/lib/analysis/insights';
 import { judgeMoves } from '../src/lib/analysis/judge';
 import { replay } from '../src/lib/analysis/position';
 import { explainMove } from '../src/lib/coach/review';
+import { swingsIn, triedMove } from '../src/lib/analysis/swings';
 import { EnginePool } from '../src/lib/engine/pool';
 import { makeGame, nodeEngine } from './helpers';
 
@@ -62,6 +63,35 @@ describe('known mistakes', () => {
     expect(advice.detail).toMatch(/^Loses your queen.*, starting with Rxb3\./);
     expect(advice.detail).toContain('Nxg3');
     expect(advice.betterLine).toMatch(/^32\.\.\. Nxg3/);
+  }, 60_000);
+
+  it('finds the big jumps for both sides, from your point of view', async () => {
+    const { analysis, report } = await examine('e4 e5 Nf3 Qg5 Nxg5 a6 Nxh7', 'white');
+    const swings = swingsIn(report.replay, analysis, 'white');
+    const theirs = swings.find((swing) => swing.san === 'Qg5')!;
+    expect(theirs).toMatchObject({ ply: 3, yours: false, severity: 'blunder' });
+    expect(theirs.to).toBeGreaterThan(theirs.from + 15);
+    expect(theirs.why).toContain('Loses the queen');
+    expect(swingsIn(report.replay, analysis, 'white', 4).every(({ ply }) => ply >= 4)).toBe(true);
+    const tried = triedMove(3, report.replay.fens[3]!, 'd8g5', [
+      analysis.positions[3]!,
+      analysis.positions[4]!,
+    ]);
+    expect(tried).toMatchObject({ ply: 3, san: 'Qg5', yours: true, tried: true });
+    expect(tried.to).toBeLessThan(tried.from - 15);
+    expect(tried.why).toContain('Loses your queen');
+  }, 60_000);
+
+  it('names the best move after one that is merely fine', async () => {
+    const { analysis, report } = await examine('e4 e5 Nf3 Nc6 a3 a6', 'white');
+    const at = 4;
+    const [before, after] = [analysis.positions[at]!, analysis.positions[at + 1]!];
+    const [fenBefore, fenAfter] = [report.replay.fens[at]!, report.replay.fens[at + 1]!];
+    const move = { ...report.moves[at]!, severity: null };
+    const advice = explainMove({ move, fenBefore, fenAfter, before, after, yours: true });
+    expect(advice.headline).toBe('a3 is fine');
+    expect(advice.detail).toMatch(/^The best move was \w+\.$/);
+    expect(advice.betterLine).toMatch(/^3\. /);
   }, 60_000);
 
   it('finds nothing wrong in a sound opening', async () => {

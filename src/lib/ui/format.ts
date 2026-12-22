@@ -7,7 +7,8 @@ const DATE = new Intl.DateTimeFormat(undefined, {
 });
 export const formatDate = (unixSeconds: number) => DATE.format(unixSeconds * 1000);
 
-export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const RESULT_TEXT = { win: 'Won', loss: 'Lost', draw: 'Drew' } as const;
@@ -60,3 +61,7 @@ export function formatDay(date: string): string {
   if (date.length === 4) return date;
   return (date.length === 7 ? MONTH : DAY).format(Date.parse(date));
 }
+
+/** A move with its number, such as "3… Nf6". Plies count from 0. */
+export const plyLabel = (ply: number, san: string) =>
+  `${Math.floor(ply / 2) + 1}${ply % 2 ? '…' : '.'} ${san}`;

@@ -10,6 +10,7 @@
   import EngineLines from '../lib/ui/EngineLines.svelte';
   import { formatDay } from '../lib/ui/format';
   import { lessonsIn } from '../lib/theory/lessons';
+  import { onKeys } from '../lib/ui/keys';
   import MoveList from '../lib/ui/MoveList.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import WinGraph from '../lib/ui/WinGraph.svelte';
@@ -66,20 +67,13 @@
   const back = () => (explorer.exploring ? explorer.step(-1) : go(at - 1));
   const forward = () => (explorer.exploring ? explorer.step(1) : go(at + 1));
 
-  function onkeydown(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target instanceof HTMLInputElement || document.querySelector('dialog[open]')) return;
-    const act = {
-      ArrowLeft: back,
-      ArrowRight: forward,
-      Home: () => go(0),
-      End: () => go(last),
-      Escape: () => explorer.leave(),
-    }[event.key];
-    if (!act) return;
-    event.preventDefault();
-    act();
-  }
+  const onkeydown = onKeys({
+    ArrowLeft: back,
+    ArrowRight: forward,
+    Home: () => go(0),
+    End: () => go(last),
+    Escape: () => explorer.leave(),
+  });
 
   const RESULT = { w: '1–0', b: '0–1', d: '½–½' };
   const HOW = { w: 'White won', b: 'Black won', d: 'Draw' };

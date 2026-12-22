@@ -2,7 +2,7 @@ import { PLAYERS, type PlayerId } from '../masters/players';
 
 export type Route =
   | { page: 'coach' | 'games' | 'progress' | 'settings' | 'privacy' }
-  | { page: 'train'; what: 'mistakes' | 'openings' }
+  | { page: 'train'; what: 'mistakes' | 'openings' | 'free' }
   | { page: 'review'; id: string; ply: number | null }
   | { page: 'openings'; lesson: string | null; mode: 'learn' | 'play' }
   | { page: 'masters'; player: PlayerId | null; game: string | null };
@@ -19,7 +19,9 @@ export function parseHash(hash: string): Route {
     const player = PLAYERS.find((known) => known.id === id)?.id ?? null;
     return { page, player, game: (player && extra) || null };
   }
-  if (page === 'train') return { page, what: id === 'openings' ? 'openings' : 'mistakes' };
+  if (page === 'train') {
+    return { page, what: id === 'openings' || id === 'free' ? id : 'mistakes' };
+  }
   if (page === 'games' || page === 'progress' || page === 'settings' || page === 'privacy') {
     return { page };
   }

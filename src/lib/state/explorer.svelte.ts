@@ -36,6 +36,8 @@ export interface Origin {
 export interface Verdict extends MoveAdvice {
   severity: 'inaccuracy' | 'mistake' | 'blunder' | null;
   best: boolean;
+  /** The engine's choice, if you played something else. */
+  better: string | null;
 }
 
 /** Lets you try moves from any position, with an engine that follows along. */
@@ -90,10 +92,12 @@ export class Explorer {
     if (!before || !after || !this.#steady(fenBefore) || !this.#steady(fenAfter)) return null;
     const move = judgeMoves([this.played.moves[at - 1]!], [before, after])[0]!;
     const yours = move.color === this.#origin().you;
+    const choice = before.line[0] ?? null;
     return {
       ...explainMove({ move, fenBefore, fenAfter, before, after, yours }),
       severity: move.severity,
-      best: before.line[0] === move.uci,
+      best: choice === move.uci,
+      better: choice === move.uci ? null : choice,
     };
   });
 

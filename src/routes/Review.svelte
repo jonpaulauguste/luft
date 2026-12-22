@@ -9,6 +9,7 @@
   import type { Badge } from '../lib/ui/badges';
   import EngineLines from '../lib/ui/EngineLines.svelte';
   import { capitalize, describeResult, formatDate } from '../lib/ui/format';
+  import { onKeys } from '../lib/ui/keys';
   import MoveList from '../lib/ui/MoveList.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import Verdict from '../lib/ui/Verdict.svelte';
@@ -85,8 +86,9 @@
   });
   const arrows = $derived.by(() => {
     if (away) return [];
-    const best = move?.severity ? analysis?.positions[at - 1]?.line[0] : undefined;
-    return best ? [{ uci: best, brush: 'green' as const }] : [];
+    if (!move || (!move.severity && move.color !== game!.color)) return [];
+    const best = analysis?.positions[at - 1]?.line[0];
+    return best && best !== move.uci ? [{ uci: best, brush: 'green' as const }] : [];
   });
 
   function go(to: number) {
@@ -104,22 +106,13 @@
   }
   const nextMistake = $derived(report?.yours.find((mistake) => mistake.move.ply + 1 > at));
 
-  function onkeydown(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)
-      return;
-    const act = {
-      ArrowLeft: back,
-      ArrowRight: forward,
-      Home: () => go(0),
-      End: () => go(last),
-      Escape: backToGame,
-    }[event.key];
-    // An open dialog handles its own keys.
-    if (!act || document.querySelector('dialog[open]')) return;
-    event.preventDefault();
-    act();
-  }
+  const onkeydown = onKeys({
+    ArrowLeft: back,
+    ArrowRight: forward,
+    Home: () => go(0),
+    End: () => go(last),
+    Escape: backToGame,
+  });
 </script>
 
 <svelte:window {onkeydown} />
@@ -203,7 +196,10 @@
         {:else if advice && move}
           <Verdict kind={move.severity} title={advice.headline}>
             {#if advice.detail}<p>{advice.detail}</p>{/if}
-            {#if advice.betterLine}<p><strong>Better:</strong> {advice.betterLine}</p>{/if}
+            {#if advice.betterLine}<p>
+                <strong>{move.severity ? 'Better' : 'Best line'}:</strong>
+                {advice.betterLine}
+              </p>{/if}
             {#if move.severity}
               <div class="row">
                 <button class="button inset" onclick={takeBack}>Try another move</button>

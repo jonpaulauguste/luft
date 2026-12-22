@@ -114,6 +114,12 @@
     {/if}
   </section>
 
+  <section class="stack">
+    <h2>Play whatever you like</h2>
+    <p>Luft names the opening as you go and answers any move, with either colour.</p>
+    <div><a class="button" href="#/train/free">Practise any opening</a></div>
+  </section>
+
   <section>
     <h2>{chosen.length > 0 ? 'More openings' : 'All openings'}</h2>
     {@render list(rest)}

@@ -85,6 +85,12 @@
     event.stopPropagation();
   }
 
+  function release() {
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLSelectElement)
+      activeElement.blur();
+  }
+
   function config() {
     const turn: Color = fen.split(' ')[1] === 'b' ? 'black' : 'white';
     const shapes: DrawShape[] = arrows.map(({ uci, brush }) => {
@@ -124,18 +130,17 @@
     create();
     return () => board?.destroy();
   });
-  let listening = untrack(() => !!onmove);
   $effect(() => {
     const next = config();
     board?.set(next);
-    // chessground only listens for taps on boards that were playable when they were created.
-    if (listening || next.viewOnly) return;
-    listening = true;
-    untrack(create);
+    // chessground only listens for taps if the board was playable when it was last drawn in full,
+    // which happens on creation and when it's turned around.
+    if (board && !next.viewOnly && !element.classList.contains('manipulable')) untrack(create);
   });
 </script>
 
-<div class="holder">
+<!-- Playing on the board takes the arrow keys away from the setting you changed last. -->
+<div class="holder" role="presentation" onpointerdowncapture={release}>
   <div role="img" aria-label={label}><div bind:this={element}></div></div>
   {#if onmove}
     <button

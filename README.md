@@ -16,7 +16,11 @@ Enter your chess.com username and Luft will:
 - **Masters**: replay tournament games by 12 of the world's best players, and try your own moves.
 - **Train**: turn your mistakes into exercises that come back after longer and longer breaks. A
   second tab reviews your openings: lines that are due, then positions where you left a lesson in your
-  own games, then something new.
+  own games, then something new. **Free play** takes any opening, with either colour: Luft names
+  it, answers the way strong players do, then hands over to Stockfish at a strength you choose.
+
+After a line or a practice game, **Where you went wrong** lists every move where your win chance
+jumped, with what was better. The arrow keys step through the moves.
 
 **Your progress**, opened from Coach, charts your rating, what you give away per game, and how each
 opening is going.
@@ -115,5 +119,6 @@ chess.com.
 - Board and rules: [chessground](https://github.com/lichess-org/chessground) and
   [chessops](https://github.com/niklasf/chessops), GPL-3.0-or-later
 - Master games: [Lichess broadcast archive](https://database.lichess.org/#broadcasts),
-  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `public/masters` and
-  `public/theory` are derived from it and shared under the same licence.
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `public/masters`,
+  `public/theory` and `public/book.json` are derived from it and shared under the same licence.
+- Opening names: [chess-openings](https://github.com/lichess-org/chess-openings), public domain
