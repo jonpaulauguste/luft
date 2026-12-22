@@ -227,14 +227,10 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
+    /* As large as the window's height allows, while the text keeps a readable width. */
+    grid-template-columns: minmax(0, max(24rem, calc(100dvh - 8.5rem))) minmax(20rem, 1fr);
     gap: 2.5rem;
     align-items: start;
-  }
-  .board {
-    width: 100%;
-    max-width: max(24rem, calc(100dvh - 17rem));
-    margin-inline: auto;
   }
   .side {
     display: grid;
@@ -262,7 +258,9 @@
       gap: 1.25rem;
     }
     .board {
+      width: 100%;
       max-width: 40rem;
+      margin-inline: auto;
     }
   }
 </style>

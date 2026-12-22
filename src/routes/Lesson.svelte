@@ -57,10 +57,10 @@
     {/if}
   </div>
 {:else}
-  <header class="page-head">
-    <div>
+  <header class="page-head lesson">
+    <div class="name">
       <h1>{lesson.name}</h1>
-      <p class="tagline"><span>{lesson.tagline}</span> <a href="#/openings">All openings</a></p>
+      <a href="#/openings">All openings</a>
     </div>
     <div class="head-row">
       <nav class="chips" aria-label="How to study">
@@ -196,13 +196,23 @@
 {/if}
 
 <style>
-  .tagline {
-    max-width: 60ch;
-    margin-top: 0.75rem;
-    font-size: 1.125rem;
+  /* One line where it fits, to leave the height to the board. */
+  .lesson {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2rem;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 1.5rem;
   }
-  .tagline a {
-    white-space: nowrap;
+  .name {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    align-items: baseline;
+  }
+  .lesson + .sheet {
+    padding-top: 1.5rem;
   }
   nav .chip {
     text-decoration: none;
@@ -256,17 +266,11 @@
   }
   /* Leaves room for the explanation next to the board on a phone. */
   @media (max-width: 800px) {
-    .page-head {
+    .lesson {
       gap: 0.9rem;
     }
-    .tagline {
-      margin-top: 0.25rem;
-      font-size: 1rem;
-    }
-    .tagline span {
-      display: none;
-    }
     .head-row {
+      width: 100%;
       flex-wrap: nowrap;
       gap: 0.5rem;
     }
