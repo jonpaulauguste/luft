@@ -169,7 +169,10 @@
       transition-delay: 60ms;
     }
     .peek:not(.pinned) {
-      box-shadow: 0 0 2.5rem rgb(15 9 28 / 45%);
+      box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--on-page) 18%, transparent),
+        0.3rem 0 0.75rem rgb(15 9 28 / 45%),
+        0.6rem 0 2.25rem rgb(15 9 28 / 60%);
     }
   }
 
