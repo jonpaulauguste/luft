@@ -85,24 +85,24 @@
           ? `Position after ${played.moves[at - 1]!.number}. ${move.san}`
           : 'Position at the start'}. FEN {explorer.fen}"
     />
-    <div class="row controls">
-      <button
-        class="button"
-        onclick={back}
-        disabled={explorer.exploring ? explorer.line.at === 0 : at === 0}
-      >
-        Back
-      </button>
-      <button
-        class="button primary"
-        onclick={forward}
-        disabled={explorer.exploring
-          ? explorer.line.at === explorer.line.moves.length
-          : at === moves.length}
-      >
-        {upcoming && !explorer.exploring ? `Next: ${upcoming.san}` : 'Next'}
-      </button>
-    </div>
+  </div>
+  <div class="row controls">
+    <button
+      class="button"
+      onclick={back}
+      disabled={explorer.exploring ? explorer.line.at === 0 : at === 0}
+    >
+      Back
+    </button>
+    <button
+      class="button primary"
+      onclick={forward}
+      disabled={explorer.exploring
+        ? explorer.line.at === explorer.line.moves.length
+        : at === moves.length}
+    >
+      {upcoming && !explorer.exploring ? `Next: ${upcoming.san}` : 'Next'}
+    </button>
   </div>
 
   <div class="side">
@@ -131,8 +131,11 @@
         {:else}
           <h2>{line.name}</h2>
           <p class="idea">
-            {line.trap ? 'A mistake to know about' : count(Math.ceil(moves.length / 2), 'move')}.
-            Step through with Next, and try your own moves on the board whenever you like.
+            {lesson.tagline}
+            {line.trap
+              ? 'This one is a mistake to know about'
+              : count(Math.ceil(moves.length / 2), 'move')}. Step through with Next, and try your
+            own moves on the board whenever you like.
           </p>
         {/if}
         {#if at === moves.length && !line.trap}
@@ -172,17 +175,14 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
-    gap: 2.5rem;
+    /* As large as the window's height allows, while the text keeps a readable width. */
+    grid-template-columns: minmax(0, max(24rem, calc(100dvh - 8.5rem))) minmax(20rem, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 1.25rem 2.5rem;
     align-items: start;
   }
   .board {
-    width: 100%;
-    max-width: max(24rem, calc(100dvh - 20.5rem));
-    margin-inline: auto;
-  }
-  .controls {
-    margin-top: 1rem;
+    grid-row: span 2;
   }
   .side {
     display: grid;
@@ -251,10 +251,14 @@
   @media (max-width: 1000px) {
     .layout {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
       gap: 1.25rem;
     }
     .board {
+      grid-row: auto;
+      width: 100%;
       max-width: 40rem;
+      margin-inline: auto;
     }
   }
 </style>
