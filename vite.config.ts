@@ -11,6 +11,8 @@ const CSP = [
   "worker-src 'self'",
   `connect-src 'self' ${VITE_SUPABASE_URL}`,
   "style-src 'self'",
+  // The hash allows only `color-scheme:light only`, which chessground puts on its board drawings.
+  "style-src-attr 'unsafe-hashes' 'sha256-SyXRxMCl6H7Kgy9uTmu1UZqVBsRmMBF4sHRiTO3FQc0='",
   "img-src 'self' data:",
   "font-src 'self'",
   "base-uri 'none'",
