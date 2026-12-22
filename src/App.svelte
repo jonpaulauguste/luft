@@ -12,6 +12,7 @@
   import Masters from './routes/Masters.svelte';
   import OpeningReview from './routes/OpeningReview.svelte';
   import Openings from './routes/Openings.svelte';
+  import Privacy from './routes/Privacy.svelte';
   import Progress from './routes/Progress.svelte';
   import Review from './routes/Review.svelte';
   import Settings from './routes/Settings.svelte';
@@ -28,15 +29,23 @@
     masters: 'Masters',
     train: 'Train',
     settings: 'Settings',
+    privacy: 'Privacy',
   };
   const route = $derived(router.route);
   const section = $derived(
-    route.page === 'review' ? 'games' : route.page === 'progress' ? 'coach' : route.page,
+    route.page === 'review'
+      ? 'games'
+      : route.page === 'progress'
+        ? 'coach'
+        : route.page === 'privacy'
+          ? 'settings'
+          : route.page,
   );
 </script>
 
 <svelte:head>
-  <title>{app.username ? `${TITLES[route.page]} – Luft` : 'Luft'}</title>
+  <title>{app.username || route.page === 'privacy' ? `${TITLES[route.page]} – Luft` : 'Luft'}</title
+  >
 </svelte:head>
 
 {#if app.storageFailed}
@@ -56,7 +65,9 @@
     </p>
   </main>
 {:else if !app.username}
-  <main><Connect /></main>
+  <main>
+    {#if route.page === 'privacy'}<Privacy />{:else}<Connect />{/if}
+  </main>
 {:else}
   <a
     class="skip"
@@ -96,6 +107,8 @@
         {#if route.what === 'openings'}<OpeningReview />{:else}<Train />{/if}
       {:else if route.page === 'progress'}
         <Progress />
+      {:else if route.page === 'privacy'}
+        <Privacy />
       {:else}
         <Settings />
       {/if}
@@ -120,8 +133,11 @@
   .skip:focus {
     left: 0;
   }
+  main,
   .frame {
     --gutter: clamp(1rem, 4vw, 3.5rem);
+  }
+  .frame {
     display: grid;
     grid-template-columns: 4.5rem minmax(0, 1fr);
     min-height: 100dvh;

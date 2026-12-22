@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { SOURCE } from '../lib/site';
   import { app } from '../lib/state/app.svelte';
   import { sync } from '../lib/state/sync.svelte';
   import SyncPanel from '../lib/ui/SyncPanel.svelte';
@@ -75,7 +76,13 @@
     </figcaption>
   </figure>
 </div>
-<footer>Luft isn’t affiliated with chess.com.</footer>
+<footer>
+  <p>Luft isn’t affiliated with chess.com.</p>
+  <p>
+    <a href="#/privacy">Privacy</a>
+    <a href={SOURCE} target="_blank" rel="noreferrer">Source code</a>
+  </p>
+</footer>
 
 <style>
   .welcome {
@@ -143,8 +150,15 @@
     margin-top: 1rem;
   }
   footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 2rem;
+    justify-content: center;
     padding: 1rem 2rem;
-    text-align: center;
+  }
+  footer a {
+    display: inline-block;
+    padding: 0.25rem 0.5rem;
   }
   @media (max-width: 800px) {
     .welcome {

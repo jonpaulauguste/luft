@@ -26,6 +26,10 @@
     else if (creating) await sync.signUp(email.trim(), secret);
     else await sync.signIn(email.trim(), secret);
   }
+  async function switchForm() {
+    sent = null;
+    creating = !creating && (await sync.canSignUp());
+  }
   async function forgot() {
     sent = null;
     if (!email.trim()) {
@@ -129,7 +133,7 @@
           {sync.stage === 'reset' ? 'Save password' : creating ? 'Create account' : 'Sign in'}
         </button>
         {#if sync.stage !== 'reset' && !newDevice}
-          <button class="button" type="button" onclick={() => (creating = !creating)}>
+          <button class="button" type="button" disabled={sync.asking} onclick={switchForm}>
             {creating ? 'I have an account' : 'Create an account'}
           </button>
         {/if}

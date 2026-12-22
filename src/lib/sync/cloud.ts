@@ -14,6 +14,7 @@ export type AuthProblem =
   | 'unconfirmed'
   | 'exists'
   | 'taken'
+  | 'closed'
   | 'weak'
   | 'not-allowed'
   | 'busy'
@@ -32,6 +33,7 @@ const PROBLEMS: Record<string, AuthProblem> = {
   email_not_confirmed: 'unconfirmed',
   user_already_exists: 'exists',
   email_exists: 'exists',
+  signup_disabled: 'closed',
   weak_password: 'weak',
   same_password: 'weak',
   email_address_not_authorized: 'not-allowed',
@@ -101,6 +103,13 @@ export async function currentEmail(): Promise<string> {
 }
 export async function signIn(email: string, password: string) {
   await ask(auth.signInWithPassword({ email, password }));
+}
+/** Whether the server takes new accounts, which its owner can turn off. */
+export async function checkSignUps() {
+  const response = await timed(`${URL_BASE}/auth/v1/settings`, { headers: { apikey: KEY } });
+  if (!response.ok) throw new CloudError('offline');
+  const { disable_signup: closed } = (await response.json()) as { disable_signup?: boolean };
+  if (closed) throw new CloudError('closed');
 }
 export async function signUp(email: string, password: string) {
   const { data } = await ask(

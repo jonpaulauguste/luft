@@ -1,5 +1,6 @@
 <script lang="ts">
   import { parseBackup } from '../lib/db/backup';
+  import { SOURCE } from '../lib/site';
   import { app } from '../lib/state/app.svelte';
   import { sync } from '../lib/state/sync.svelte';
   import { theme, type Theme } from '../lib/state/theme.svelte';
@@ -123,6 +124,11 @@
         <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">
           CC BY-SA 4.0
         </a>. Analysis is by Stockfish 19.
+      </p>
+      <p>
+        Luft is free software under the GNU GPL.
+        <a href={SOURCE} target="_blank" rel="noreferrer">Get the source code</a> or read about
+        <a href="#/privacy">your privacy</a>.
       </p>
     </section>
   </div>

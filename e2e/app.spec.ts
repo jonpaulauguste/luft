@@ -584,6 +584,22 @@ test('backs up, removes and restores data', async ({ page }) => {
   await waitForAnalysis(page);
 });
 
+test('visitors can read about privacy and get the code before entering a name', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Source code' })).toHaveAttribute(
+    'href',
+    /^https:\/\/github\.com\//,
+  );
+  await page.getByRole('link', { name: 'Privacy' }).click();
+  const heading = page.getByRole('heading', { name: 'Your games stay with you' });
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())!.x).toBeGreaterThanOrEqual(16);
+  await page.getByRole('link', { name: 'Back to Luft' }).click();
+  await expect(page.getByLabel('Your chess.com username')).toBeVisible();
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`has no detectable accessibility problems or overflow, ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
@@ -609,6 +625,9 @@ for (const scheme of ['light', 'dark'] as const) {
     };
     await page.goto('/');
     await check('connect');
+    await page.goto('/#/privacy');
+    await expect(page.getByRole('heading', { name: 'Privacy', level: 1 })).toBeVisible();
+    await check('privacy before connecting');
     await connect(page);
     await waitForAnalysis(page);
     const review = 'games/00000000-0000-4000-8000-000000000001/4';
@@ -626,6 +645,7 @@ for (const scheme of ['light', 'dark'] as const) {
       'train/openings',
       'progress',
       'settings',
+      'privacy',
     ]) {
       await page.goto(`/#/${route}`);
       if (route === review)
