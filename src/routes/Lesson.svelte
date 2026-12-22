@@ -84,7 +84,7 @@
             checked={app.repertoire.includes(choiceId(id, side))}
             onchange={(event) => void app.choose(id, side, event.currentTarget.checked)}
           />
-          <span><span class="long">I play this with</span>{' '}{capitalize(side)}</span>
+          <span><span class="long">I play this with</span> {capitalize(side)}</span>
         </label>
       {/each}
     </fieldset>
