@@ -1,5 +1,7 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
 import type { Card } from '../coach/training';
+import type { Local } from '../sync/exchange';
+import { KINDS, recordOf, type Kind, type RecordKey, type SyncRecord } from '../sync/records';
 import type { Analysis, Game } from '../types';
 
 interface LuftDB extends DBSchema {
@@ -7,12 +9,20 @@ interface LuftDB extends DBSchema {
   analyses: { key: string; value: Analysis };
   cards: { key: string; value: Card };
   settings: { key: string; value: string };
+  /** What changed here since it was last sent to the sync server. */
+  outbox: { key: [string, string]; value: RecordKey };
 }
 
 let connection: Promise<IDBPDatabase<LuftDB>> | undefined;
 
+/** Called if another tab still has an older version of Luft open. */
+let onBlocked: () => void = () => undefined;
+export const whenBlocked = (callback: () => void) => (onBlocked = callback);
+
 function db() {
-  connection ??= openDB<LuftDB>('luft', 1, {
+  connection ??= openDB<LuftDB>('luft', 2, {
+    blocked: () => onBlocked(),
+    blocking: (_, __, event) => (event.target as IDBDatabase).close(),
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
         database.createObjectStore('games', { keyPath: 'id' });
@@ -20,6 +30,7 @@ function db() {
         database.createObjectStore('cards', { keyPath: 'id' });
         database.createObjectStore('settings');
       }
+      if (oldVersion < 2) database.createObjectStore('outbox', { keyPath: ['kind', 'id'] });
     },
   });
   return connection;
@@ -36,21 +47,54 @@ export async function loadAll() {
   return { username: username ?? null, games, analyses, cards };
 }
 
-export async function saveUsername(username: string) {
-  await (await db()).put('settings', username, 'username');
+const STORES = ['games', 'analyses', 'cards', 'settings', 'outbox'] as const;
+type Transaction = IDBPTransaction<LuftDB, typeof STORES, 'readwrite'>;
+const keyOf = ({ kind, id, revision }: RecordKey): RecordKey => ({ kind, id, revision });
+
+const write = async () => (await db()).transaction(STORES, 'readwrite');
+
+function put(tx: Transaction, record: SyncRecord): Promise<unknown> {
+  switch (record.kind) {
+    case 'username':
+      return tx.objectStore('settings').put(record.data, 'username');
+    case 'game':
+      return tx.objectStore('games').put(record.data);
+    case 'analysis':
+      return tx.objectStore('analyses').put(record.data);
+    case 'card':
+      return tx.objectStore('cards').put(record.data);
+  }
 }
 
-export async function saveGames(games: Game[]) {
-  const tx = (await db()).transaction('games', 'readwrite');
-  await Promise.all([...games.map((game) => tx.store.put(game)), tx.done]);
+async function read(tx: Transaction, kind: Kind, id: string): Promise<SyncRecord | null> {
+  switch (kind) {
+    case 'username': {
+      const data = await tx.objectStore('settings').get('username');
+      return data ? recordOf.username(data) : null;
+    }
+    case 'game': {
+      const data = await tx.objectStore('games').get(id);
+      return data ? recordOf.game(data) : null;
+    }
+    case 'analysis': {
+      const data = await tx.objectStore('analyses').get(id);
+      return data ? recordOf.analysis(data) : null;
+    }
+    case 'card': {
+      const data = await tx.objectStore('cards').get(id);
+      return data ? recordOf.card(data) : null;
+    }
+  }
 }
 
-export async function saveAnalysis(analysis: Analysis) {
-  await (await db()).put('analyses', analysis);
-}
-
-export async function saveCard(card: Card) {
-  await (await db()).put('cards', card);
+/** Saves changes made on this device, and notes that they need sending. */
+export async function save(records: SyncRecord[]) {
+  const tx = await write();
+  const outbox = tx.objectStore('outbox');
+  await Promise.all([
+    ...records.flatMap((record) => [put(tx, record), outbox.put(keyOf(record))]),
+    tx.done,
+  ]);
 }
 
 /** Swaps everything in one transaction, so a failure leaves the old data in place. */
@@ -60,7 +104,7 @@ export async function replaceAll(data: {
   analyses: Analysis[];
   cards: Card[];
 }) {
-  const tx = (await db()).transaction(['games', 'analyses', 'cards', 'settings'], 'readwrite');
+  const tx = await write();
   const [games, analyses, cards, settings] = [
     tx.objectStore('games'),
     tx.objectStore('analyses'),
@@ -68,14 +112,104 @@ export async function replaceAll(data: {
     tx.objectStore('settings'),
   ];
   await Promise.all([
-    games.clear(),
-    analyses.clear(),
-    cards.clear(),
-    settings.clear(),
+    // This also forgets how far we'd synced, so the next sync starts afresh.
+    ...STORES.map((name) => tx.objectStore(name).clear()),
     ...data.games.map((game) => games.put(game)),
     ...data.analyses.map((analysis) => analyses.put(analysis)),
     ...data.cards.map((card) => cards.put(card)),
     ...(data.username ? [settings.put(data.username, 'username')] : []),
     tx.done,
   ]);
+}
+
+const POSITION = 'sync-position';
+
+/** Makes the next sync compare everything again. */
+export async function forgetAccount() {
+  await (await db()).delete('settings', POSITION);
+}
+
+/** This device's side of syncing. */
+export const syncStore: Omit<Local, 'merge'> & { merge: typeof merge } = {
+  async username() {
+    return (await (await db()).get('settings', 'username')) ?? null;
+  },
+  async position(account) {
+    const saved = await (await db()).get('settings', POSITION);
+    const [owner, seq] = saved?.split(' ') ?? [];
+    return owner === account ? Number(seq) : null;
+  },
+  async beginAccount(account) {
+    const { username, games, analyses, cards } = await loadAll();
+    const tx = await write();
+    const outbox = tx.objectStore('outbox');
+    await Promise.all([
+      outbox.clear(),
+      ...[
+        ...(username ? [recordOf.username(username)] : []),
+        ...games.map(recordOf.game),
+        ...analyses.map(recordOf.analysis),
+        ...cards.map(recordOf.card),
+      ].map((record) => outbox.put(keyOf(record))),
+      tx.objectStore('settings').put(`${account} 0`, POSITION),
+      tx.done,
+    ]);
+  },
+  async outdated(keys) {
+    const tx = await write();
+    const known = await Promise.all(keys.map(({ kind, id }) => read(tx, kind, id)));
+    return keys.filter((key, i) => key.revision > (known[i]?.revision ?? -1));
+  },
+  merge,
+  async advance(account, keys, seq) {
+    const tx = await write();
+    const outbox = tx.objectStore('outbox');
+    await Promise.all([
+      ...keys.map(async (key) => {
+        const unsent = await outbox.get([key.kind, key.id]);
+        if (unsent && unsent.revision <= key.revision) await outbox.delete([key.kind, key.id]);
+      }),
+      tx.objectStore('settings').put(`${account} ${seq}`, POSITION),
+    ]);
+    await tx.done;
+  },
+  async unsent(limit) {
+    const tx = await write();
+    const outbox = tx.objectStore('outbox');
+    for (const kind of KINDS) {
+      const range = IDBKeyRange.bound([kind, ''], [kind, '\uffff']);
+      const keys = await outbox.getAll(range, limit);
+      const records = await Promise.all(keys.map(({ id }) => read(tx, kind, id)));
+      const found = records.filter((record) => record !== null);
+      if (found.length > 0) return found;
+    }
+    return [];
+  },
+  async markSent(keys) {
+    const tx = await write();
+    const outbox = tx.objectStore('outbox');
+    await Promise.all(
+      keys.map(async ({ kind, id, revision }) => {
+        // It may have changed again while it was being sent.
+        if ((await outbox.get([kind, id]))?.revision === revision) await outbox.delete([kind, id]);
+      }),
+    );
+    await tx.done;
+  },
+};
+
+/** Saves what came from another device, unless ours is newer. Returns what was saved. */
+async function merge(records: SyncRecord[]): Promise<SyncRecord[]> {
+  const tx = await write();
+  const saved: SyncRecord[] = [];
+  await Promise.all(
+    records.map(async (record) => {
+      const ours = await read(tx, record.kind, record.id);
+      if (record.revision <= (ours?.revision ?? -1)) return;
+      await put(tx, record);
+      saved.push(record);
+    }),
+  );
+  await tx.done;
+  return saved;
 }

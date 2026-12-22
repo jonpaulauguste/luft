@@ -5,6 +5,7 @@ import { fetchNewer, fetchOlder } from '../chesscom/sync';
 import type { Card } from '../coach/training';
 import * as db from '../db/db';
 import type { Backup } from '../db/backup';
+import { recordOf, type SyncRecord } from '../sync/records';
 import { EnginePool } from '../engine/pool';
 import type { Analysis, Game } from '../types';
 import { nextToAnalyze } from './queue';
@@ -18,6 +19,8 @@ export const ERROR_TEXT: Record<ChessComErrorKind, string> = {
   unexpected: 'chess.com sent something Luft couldn’t read. Try again later.',
 };
 
+/** How long opening the app waits for other devices' changes before carrying on. */
+const CATCH_UP_MS = 8000;
 const PAUSE_KEY = 'luft-paused';
 const byNewest = (a: Game, b: Game) => b.endTime - a.endTime;
 
@@ -25,6 +28,8 @@ class App {
   ready = $state(false);
   /** Set if the browser refuses to open storage, for example in some private windows. */
   storageFailed = $state(false);
+  /** Another tab is keeping an older version of Luft open. */
+  blocked = $state(false);
   username = $state<string | null>(null);
   /** Newest first. */
   games = $state.raw<Game[]>([]);
@@ -47,10 +52,15 @@ class App {
   chosenGames = $derived(this.games.filter(speeds.includes));
   chosenReports = $derived([...this.reports.values()].filter(({ game }) => speeds.includes(game)));
 
+  /** Called after something changed on this device. */
+  onsaved: () => void = () => undefined;
+
   #pool: EnginePool | null = null;
   #running = false;
 
-  async start() {
+  /** `catchUp` fetches what other devices did, which can save a lot of analysis. */
+  async start(catchUp: () => Promise<void>) {
+    db.whenBlocked(() => (this.blocked = true));
     try {
       const saved = await db.loadAll();
       await this.#adopt(saved);
@@ -58,8 +68,48 @@ class App {
       this.storageFailed = true;
     }
     this.ready = true;
+    if (!this.storageFailed) {
+      await Promise.race([catchUp(), new Promise((resolve) => setTimeout(resolve, CATCH_UP_MS))]);
+    }
+    await this.resume();
+  }
+
+  /** Looks for new games and analyzes what's left. */
+  async resume() {
     if (this.username) await this.refresh();
     void this.#analyzeAll();
+  }
+
+  /** Takes in what another device did, unless ours is newer. */
+  async absorb(incoming: SyncRecord[]) {
+    const records = await db.syncStore.merge(incoming);
+    if (records.length === 0) return;
+    const games: Game[] = [];
+    const analyses = new Map(this.analyses);
+    const cards = new Map(this.cards);
+    for (const record of records) {
+      if (record.kind === 'username') this.username = record.data;
+      else if (record.kind === 'game') games.push(record.data);
+      else if (record.kind === 'analysis') analyses.set(record.id, record.data);
+      else cards.set(record.id, record.data);
+    }
+    if (games.length > 0) this.games = [...this.games, ...games].sort(byNewest);
+    const byId = new Map(this.games.map((game) => [game.id, game]));
+    const reports = new Map(this.reports);
+    for (const { kind, id } of records) {
+      const game = kind === 'game' || kind === 'analysis' ? byId.get(id) : undefined;
+      const analysis = analyses.get(id);
+      const report = game && analysis && reportOn(game, analysis);
+      if (report) reports.set(id, report);
+    }
+    this.analyses = analyses;
+    this.reports = reports;
+    this.cards = cards;
+  }
+
+  async #save(records: SyncRecord[]) {
+    await db.save(records);
+    this.onsaved();
   }
 
   async #adopt(data: Awaited<ReturnType<typeof db.loadAll>>) {
@@ -90,7 +140,7 @@ class App {
     await this.#sync(async () => {
       const username = normalizeUsername(input);
       const { games, reachedStart } = await fetchOlder(username, Infinity, speeds.includes);
-      await db.saveUsername(username);
+      await this.#save([recordOf.username(username)]);
       await this.#add(games);
       this.username = username;
       this.reachedStart = reachedStart;
@@ -142,7 +192,7 @@ class App {
     const known = new Set(this.games.map((game) => game.id));
     const fresh = games.filter((game) => !known.has(game.id));
     if (fresh.length === 0) return;
-    await db.saveGames(fresh);
+    await this.#save(fresh.map(recordOf.game));
     this.games = [...this.games, ...fresh].sort(byNewest);
   }
 
@@ -177,7 +227,7 @@ class App {
           const analysis = await analyzeGame(game, this.#pool);
           // The account may have been removed while this game was being analysed.
           if (!this.games.includes(game)) continue;
-          await db.saveAnalysis(analysis);
+          await this.#save([recordOf.analysis(analysis)]);
           const report = reportOn(game, analysis);
           if (!report) throw new Error('Analysis does not match its game');
           this.analyses = new Map(this.analyses).set(game.id, analysis);
@@ -198,7 +248,7 @@ class App {
 
   async saveCard(card: Card) {
     this.cards = new Map(this.cards).set(card.id, card);
-    await db.saveCard(card);
+    await this.#save([recordOf.card(card)]);
   }
 
   backup(): Backup | null {
@@ -216,6 +266,7 @@ class App {
   async restore({ username, games, analyses, cards }: Backup) {
     await db.replaceAll({ username, games, analyses, cards });
     await this.#adopt({ username, games, analyses, cards });
+    this.onsaved();
     this.#stopEngines();
     void this.#analyzeAll();
   }

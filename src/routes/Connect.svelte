@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { app } from '../lib/state/app.svelte';
+  import { sync } from '../lib/state/sync.svelte';
+  import SyncPanel from '../lib/ui/SyncPanel.svelte';
   import Board from '../lib/ui/Board.svelte';
   import Logo from '../lib/ui/Logo.svelte';
 
@@ -51,6 +53,10 @@
         No password needed. Finished games are public, and your analysis stays in this browser.
       </p>
     </form>
+    <details open={sync.stage !== 'off' || sync.problem !== null}>
+      <summary>Already use Luft on another device?</summary>
+      <SyncPanel newDevice />
+    </details>
   </div>
   <figure>
     <div class="corner">
@@ -122,6 +128,15 @@
     right: 0;
     bottom: 0;
     width: 200%;
+  }
+  details {
+    max-width: 34rem;
+  }
+  summary {
+    width: fit-content;
+    padding-block: 0.5rem;
+    font-weight: 600;
+    cursor: pointer;
   }
   figcaption {
     max-width: 24rem;

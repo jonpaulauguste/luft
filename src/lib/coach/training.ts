@@ -25,6 +25,11 @@ export function nextCard(
   return { id, streak, due: now + INTERVALS[Math.min(streak, INTERVALS.length) - 1]! * DAY };
 }
 
+/** When you last practised a card, worked out from when it's due. */
+export function practisedAt({ streak, due }: Card): number {
+  return due - (streak === 0 ? RETRY_MS : INTERVALS[Math.min(streak, INTERVALS.length) - 1]! * DAY);
+}
+
 /** Reviews that are due come first, then new positions, costliest first. */
 export function trainingQueue(
   reports: GameReport[],

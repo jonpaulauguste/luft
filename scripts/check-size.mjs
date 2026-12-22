@@ -3,11 +3,21 @@ import { readdir, readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 
 const LIMIT_KB = 150;
-const assets = new URL('../dist/assets/', import.meta.url);
-const scripts = (await readdir(assets)).filter((name) => name.endsWith('.js'));
-const sizes = await Promise.all(
-  scripts.map(async (name) => gzipSync(await readFile(new URL(name, assets))).length),
+const dist = new URL('../dist/', import.meta.url);
+const html = await readFile(new URL('index.html', dist), 'utf8');
+const atStart = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+const all = (await readdir(new URL('assets/', dist)))
+  .filter((name) => name.endsWith('.js'))
+  .map((name) => `assets/${name}`);
+
+async function kilobytes(names) {
+  const files = await Promise.all(names.map((name) => readFile(new URL(name, dist))));
+  return files.reduce((sum, file) => sum + gzipSync(file).length, 0) / 1024;
+}
+const start = await kilobytes(atStart);
+const later = await kilobytes(all.filter((name) => !atStart.includes(name)));
+console.log(
+  `JavaScript: ${start.toFixed(1)} KB compressed at startup, limit ${LIMIT_KB} KB. ` +
+    `${later.toFixed(1)} KB more when needed.`,
 );
-const total = sizes.reduce((sum, size) => sum + size, 0) / 1024;
-console.log(`JavaScript: ${total.toFixed(1)} KB compressed, limit ${LIMIT_KB} KB`);
-if (scripts.length === 0 || total > LIMIT_KB) process.exit(1);
+if (atStart.length === 0 || start > LIMIT_KB) process.exit(1);

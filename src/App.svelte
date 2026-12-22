@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from './lib/state/app.svelte';
+  import { sync } from './lib/state/sync.svelte';
   import { router } from './lib/state/router.svelte';
   import Nav from './lib/ui/Nav.svelte';
   import Connect from './routes/Connect.svelte';
@@ -13,7 +14,7 @@
   import Settings from './routes/Settings.svelte';
   import Train from './routes/Train.svelte';
 
-  void app.start();
+  void app.start(() => sync.start());
 
   const TITLES = {
     coach: 'Coach',
@@ -41,7 +42,13 @@
     </p>
   </main>
 {:else if !app.ready}
-  <main class="alone"><p class="soft" role="status">Opening your games…</p></main>
+  <main class="alone">
+    <p class="soft" role="status">
+      {app.blocked
+        ? 'An older version of Luft is open in another tab. Close it to continue.'
+        : 'Opening your games…'}
+    </p>
+  </main>
 {:else if !app.username}
   <main><Connect /></main>
 {:else}
