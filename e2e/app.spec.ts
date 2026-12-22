@@ -209,10 +209,12 @@ test('a line carries on after another good move', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'f5 is fine too' })).toBeVisible({
     timeout: 60_000,
   });
-  await expect(page.getByText('This line plays Ra8')).toBeVisible();
+  // Your move stays, and the engine answers it.
+  await expect(page.getByText(/^White played 13\./)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Take back f5' }).click();
+  await expect(page.getByText('White played 12. Nd2')).toBeVisible();
+  await move(page, 'a5', 'a8', true);
   await expect(page.getByText('White played 13. Ba3')).toBeVisible();
-  await move(page, 'b7', 'b6', true);
-  await expect(page.getByText('White played 14. Nb3')).toBeVisible();
 });
 
 test('practice lets you change lines and openings on the way', async ({ page }) => {
@@ -228,11 +230,11 @@ test('practice lets you change lines and openings on the way', async ({ page }) 
   await move(page, 'g8', 'f6', true);
   await expect(page.getByText('White played 2. c4')).toBeVisible();
   await move(page, 'e7', 'e6', true);
-  await expect(
-    page.getByRole('heading', { name: 'e6 heads for the Nimzo-Indian Defence' }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Stay in this line' }).click();
-  await expect(page.getByRole('heading', { name: 'e6 is fine too' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'e6 is the Nimzo-Indian Defence' })).toBeVisible();
+  await expect(page.getByText('White played 3. Nc3')).toBeVisible();
+  await page.getByRole('button', { name: 'Take back e6' }).click();
+  await expect(page.getByText('White played 2. c4')).toBeVisible();
+  await move(page, 'g7', 'g6', true);
   for (const [i, uci] of ['f8g7', 'd7d6', 'e8g8', 'e7e5'].entries()) {
     await expect(page.getByText(`White played ${i + 3}.`)).toBeVisible();
     await move(page, uci.slice(0, 2), uci.slice(2), true);
@@ -243,15 +245,6 @@ test('practice lets you change lines and openings on the way', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Na6 is another line' })).toBeVisible();
   await expect(lines.locator('option:checked')).toHaveText('Classical with 7...Na6');
   await expect(page.getByText('White played 8. Be3')).toBeVisible();
-
-  await page.getByRole('button', { name: 'Skip this line' }).click();
-  await expect(page.getByText('White played 1. d4')).toBeVisible();
-  await move(page, 'g8', 'f6', true);
-  await expect(page.getByText('White played 2. c4')).toBeVisible();
-  await move(page, 'e7', 'e6', true);
-  await page.getByRole('link', { name: 'Nimzo-Indian Defence' }).click();
-  await expect(page.getByRole('heading', { name: 'Nimzo-Indian Defence', level: 1 })).toBeVisible();
-  await expect(page.getByText('White played 1. d4')).toBeVisible();
 });
 
 test('your repertoire decides what comes up for review', async ({ page }) => {

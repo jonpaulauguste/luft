@@ -89,13 +89,10 @@ export function lessonsIn(fens: string[]): LessonEntry[] {
 }
 
 /** Openings for the same side that begin with exactly these moves. */
-export const openingsAfter = (moves: string[], side: Color, except: string): LessonEntry[] =>
+export const openingsAfter = (moves: string[], side: Color): LessonEntry[] =>
   LESSONS.filter(
-    ({ id, side: theirs, path }) =>
-      id !== except &&
-      theirs === side &&
-      path.length >= moves.length &&
-      moves.every((move, i) => move === path[i]),
+    ({ side: theirs, path }) =>
+      theirs === side && path.length >= moves.length && moves.every((move, i) => move === path[i]),
   );
 
 const loading = new Map<string, Promise<Lesson>>();

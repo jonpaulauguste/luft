@@ -1,6 +1,6 @@
 import type { Card } from '../coach/training';
 import type { Color } from '../types';
-import type { LessonLine } from './lessons';
+import type { LessonLine, LessonMove } from './lessons';
 
 export const DEPTHS = [10, 15, 20, 25] as const;
 export type Depth = (typeof DEPTHS)[number];
@@ -27,34 +27,11 @@ export function nextLine(
   return due ?? pool.find((line) => !card(line)) ?? seen[0]!;
 }
 
-export type Answer =
-  | { kind: 'right' }
-  /** Fine, but it belongs to another line of the lesson. */
-  | { kind: 'other-line'; line: LessonLine }
-  /** Strong players often choose it, but it isn't this line. */
-  | { kind: 'playable'; games: number }
-  | { kind: 'wrong' };
-
 /** Below this share of games a move is too rare to call a normal choice. */
 export const COMMON = 0.1;
 
-export function judgeAnswer(
-  lines: LessonLine[],
-  line: LessonLine,
-  ply: number,
-  move: { uci: string; san: string },
-): Answer {
-  const expected = line.moves[ply]!;
-  if (move.uci === expected.uci) return { kind: 'right' };
-  const other = lines.find(
-    (candidate) =>
-      !candidate.trap &&
-      candidate.moves[ply]?.uci === move.uci &&
-      candidate.moves.slice(0, ply).every((played, i) => played.uci === line.moves[i]!.uci),
-  );
-  if (other) return { kind: 'other-line', line: other };
-  const games = expected.also.find(([san]) => san === move.san)?.[1] ?? 0;
-  return games > 0 && games / expected.of >= COMMON
-    ? { kind: 'playable', games }
-    : { kind: 'wrong' };
+/** How many strong players chose this move over the lesson's, if it's a normal choice. */
+export function chosenInstead(move: Partial<LessonMove>, san: string): number {
+  const games = move.also?.find(([other]) => other === san)?.[1] ?? 0;
+  return move.of && games / move.of >= COMMON ? games : 0;
 }

@@ -10,7 +10,8 @@ Enter your chess.com username and Luft will:
 - **Games**: walk you through each game, with the better move at every mistake. Play your own moves
   from any position, with an evaluation bar and the engine's three best lines alongside.
 - **Openings**: teach you 20 popular openings in 125 lines, up to 25 moves deep. Learn a line with
-  the idea behind its key moves, play it from memory, then play on from there against Stockfish at a
+  the idea behind its key moves, play it from memory with a board that answers any good move, then
+  play on from there against Stockfish at a
   strength you choose. Mark the openings you play as your repertoire.
 - **Masters**: replay tournament games by 12 of the world's best players, and try your own moves.
 - **Train**: turn your mistakes into exercises that come back after longer and longer breaks. A
