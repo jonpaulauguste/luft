@@ -6,15 +6,8 @@
   import { Scales } from '../engine/weigh';
   import { app } from '../state/app.svelte';
   import { Explorer } from '../state/explorer.svelte';
-  import type { Lesson, LessonLine } from '../theory/lessons';
-  import {
-    judgeAnswer,
-    lineCard,
-    nextLine,
-    upTo,
-    type Answer,
-    type Depth,
-  } from '../theory/practice';
+  import { openingsAfter, type Lesson, type LessonEntry, type LessonLine } from '../theory/lessons';
+  import { judgeAnswer, lineCard, nextLine, upTo, type Depth } from '../theory/practice';
   import type { Color } from '../types';
   import AnalysisBoard from './AnalysisBoard.svelte';
   import EngineLines from './EngineLines.svelte';
@@ -34,6 +27,8 @@
   }
   const { lesson, depth, only, onnext, onplayon }: Props = $props();
   const REPLY_MS = 500;
+  /** Longer after a move of your own, to see what the line plays instead. */
+  const DETOUR_MS = 1600;
 
   let side = $state<Color>(untrack(() => only?.side ?? lesson.side));
   const cardFor = (candidate: LessonLine) => app.cards.get(lineCard(lesson.id, candidate.id, side));
@@ -41,10 +36,17 @@
   let line = $state.raw(untrack(() => only?.line ?? nextLine(lesson.lines, cardFor, Date.now())));
   const isNew = untrack(() => !cardFor(line));
   let at = $state(0);
-  let tried = $state.raw<{ san: string; answer: Answer } | null>(null);
+  /** A move that gives too much away. */
+  let wrong = $state<string | null>(null);
+  /** Moves of yours that were fine, though the line plays something else. */
+  let own = $state.raw<{ ply: number; san: string; why: string }[]>([]);
   /** The answer is on the board, after a miss or because you asked. */
   let shown = $state(false);
   let missed = $state.raw<number[]>([]);
+  /** Your move belongs to other openings, so you choose which one to play. */
+  let fork = $state.raw<{ san: string; to: LessonEntry[] } | null>(null);
+  /** Your move belongs to another line of the lesson, which the board follows from there. */
+  let joined = $state.raw<{ ply: number; san: string } | null>(null);
   /** The move the engine is looking at. */
   let checking = $state<string | null>(null);
   let failed = $state(false);
@@ -57,6 +59,7 @@
 
   const moves = $derived(upTo(line, depth));
   const played = $derived(replay(moves.map((move) => move.uci))!);
+  const practisable = $derived(lesson.lines.filter(({ trap }) => !trap));
   const done = $derived(at === moves.length);
   const yourTurn = $derived(!done && (at % 2 === 0) === (side === 'white'));
   const expected = $derived(moves[at]);
@@ -72,19 +75,25 @@
 
   const explorer = new Explorer(() => ({ fen: played.fens[at]!, you: side, open: done }));
 
-  function answerBack() {
+  /** What just happened, while the board replies and until you move again. */
+  const justPlayed = $derived(at - (yourTurn ? 2 : 1));
+  const detour = $derived(own.find(({ ply }) => ply === justPlayed));
+  const switched = $derived(joined?.ply === justPlayed ? joined : null);
+
+  function answerBack(pause = REPLY_MS) {
     clearTimeout(timer);
     if (yourTurn || done) return;
     timer = setTimeout(() => {
       at += 1;
       finishIfDone();
-    }, REPLY_MS);
+    }, pause);
   }
   function begin(next: LessonLine) {
     explorer.leave();
     line = next;
     at = 0;
-    tried = null;
+    wrong = fork = joined = null;
+    own = [];
     shown = failed = false;
     checking = null;
     missed = [];
@@ -101,37 +110,54 @@
     if (!missed.includes(at)) missed = [...missed, at];
     shown = true;
   }
+  /** Puts the line's own move on the board and goes on. */
+  function advance(pause?: number) {
+    wrong = fork = null;
+    shown = false;
+    at += 1;
+    finishIfDone();
+    answerBack(pause);
+  }
+  function accept(san: string, why: string) {
+    own = [...own, { ply: at, san, why }];
+    advance(DETOUR_MS);
+  }
   function answer(uci: string) {
     if (done) return explorer.play(uci);
     if (!yourTurn || checking) return;
     failed = false;
+    fork = null;
     const san = moveToSan(played.fens[at]!, uci)!;
+    const soFar = moves.slice(0, at).map((move) => move.uci);
+    const elsewhere = openingsAfter([...soFar, uci], side, lesson.id);
     const verdict = judgeAnswer(lesson.lines, line, at, { uci, san });
-    if (verdict.kind === 'right') {
-      tried = null;
-      shown = false;
-      at += 1;
-      finishIfDone();
-      answerBack();
-      return;
-    }
-    if (verdict.kind === 'wrong' && inGame && !shown) return void compare(uci, san);
-    tried = { san, answer: verdict };
-    if (verdict.kind === 'wrong') miss();
+    if (verdict.kind === 'right') advance();
+    else if (verdict.kind === 'other-line') {
+      joined = { ply: at, san };
+      line = verdict.line;
+      advance();
+    } else if (elsewhere.length > 0) {
+      wrong = null;
+      fork = { san, to: elsewhere };
+    } else if (verdict.kind === 'playable')
+      accept(san, `Strong players chose it in ${count(verdict.games, 'game')}.`);
+    else void compare(uci, san);
   }
-  /** One game's move isn't the only good one, so let the engine compare yours with it. */
+  /** The line's move is rarely the only good one, so let the engine compare yours with it. */
   async function compare(uci: string, san: string) {
     const [asked, ply, fen] = [line, at, played.fens[at]!];
     checking = san;
-    tried = null;
+    wrong = null;
     try {
       const theirs = await scales.chanceAfter(fen, moves[ply]!.uci);
       const yours = await scales.chanceAfter(fen, uci);
       if (line !== asked || at !== ply) return;
-      const sound = theirs - yours < THRESHOLDS.inaccuracy;
-      tried = { san, answer: { kind: sound ? 'sound' : 'wrong' } };
-      if (sound) shown = true;
-      else miss();
+      if (theirs - yours < THRESHOLDS.inaccuracy) {
+        accept(san, '');
+      } else {
+        wrong = san;
+        miss();
+      }
     } catch {
       failed = line === asked && at === ply;
     } finally {
@@ -174,7 +200,16 @@
   <div class="side">
     <div class="row between">
       <p>
-        <strong>{line.name}</strong><br />
+        <label>
+          <span class="visually-hidden">Line</span>
+          <select
+            value={line.id}
+            onchange={(event) =>
+              begin(practisable.find(({ id }) => id === event.currentTarget.value)!)}
+          >
+            {#each practisable as { id, name } (id)}<option value={id}>{name}</option>{/each}
+          </select>
+        </label>
         <span class="soft numeric">
           Move {Math.min(Math.floor(at / 2) + 1, Math.ceil(moves.length / 2))} of
           {Math.ceil(moves.length / 2)}
@@ -200,7 +235,9 @@
         kind={missed.length === 0 ? 'best' : null}
         celebrate={missed.length === 0}
         title={missed.length === 0
-          ? 'You know this line'
+          ? own.length > 0
+            ? 'You got through this line'
+            : 'You know this line'
           : `${count(missed.length, 'move')} to look at again`}
       >
         {#if missed.length === 0}
@@ -210,6 +247,14 @@
           <ul>
             {#each missed as ply (ply)}
               <li><strong>{label(ply)}</strong> {moves[ply]!.note ?? ''}</li>
+            {/each}
+          </ul>
+        {/if}
+        {#if own.length > 0}
+          <p>Your own moves here were fine. The line plays:</p>
+          <ul>
+            {#each own as { ply, san } (ply)}
+              <li><strong>{label(ply)}</strong> where you played {san}</li>
             {/each}
           </ul>
         {/if}
@@ -237,50 +282,72 @@
       </div>
       <EngineLines {explorer} />
     {:else}
-      {#key `${at} ${tried?.san} ${shown} ${checking}`}
+      {#key `${detour ? `after ${detour.ply}` : at} ${line.id} ${wrong} ${fork?.san} ${shown} ${checking} ${failed}`}
         <Verdict
-          kind={tried?.answer.kind === 'wrong'
-            ? 'mistake'
-            : tried?.answer.kind === 'sound'
-              ? 'good'
-              : null}
+          kind={checking || failed || fork
+            ? null
+            : wrong
+              ? 'mistake'
+              : (detour || switched) && !shown
+                ? 'good'
+                : null}
           title={checking
             ? `Checking ${checking}…`
             : failed
               ? 'Couldn’t check that move'
-              : shown && expected
-                ? tried?.answer.kind === 'sound'
-                  ? `${tried.san} is just as good`
-                  : tried
-                    ? `Not ${tried.san}. The move is ${expected.san}`
+              : fork
+                ? fork.to.length === 1
+                  ? `${fork.san} heads for the ${fork.to[0]!.name}`
+                  : `${fork.san} heads for another opening`
+                : shown && expected
+                  ? wrong
+                    ? `Not ${wrong}. The move is ${expected.san}`
                     : `The move is ${expected.san}`
-                : tried?.answer.kind === 'other-line'
-                  ? `${tried.san} is good too`
-                  : tried?.answer.kind === 'playable'
-                    ? `${tried.san} is a real move here`
-                    : yourTurn
-                      ? `Your move as ${capitalize(side)}`
-                      : 'The board replies…'}
+                  : detour
+                    ? `${detour.san} is fine too`
+                    : switched
+                      ? `${switched.san} is another line`
+                      : yourTurn
+                        ? `Your move as ${capitalize(side)}`
+                        : 'The board replies…'}
         >
           {#if failed}
             <p>The chess engine stopped. Try the move again.</p>
           {:else if checking}
-            <p>Comparing it with the move in the game.</p>
+            <p>Comparing it with the line’s move.</p>
+          {:else if fork}
+            <p>
+              You’re practising the {lesson.name}, where this line plays another move. Which one do
+              you want to play?
+            </p>
+            <div class="row">
+              {#each fork.to as { id, name } (id)}
+                <a class="button primary" href="#/openings/{id}/play">{name}</a>
+              {/each}
+              <button class="button other" onclick={() => accept(fork!.san, 'It leads elsewhere.')}>
+                Stay in this line
+              </button>
+            </div>
           {:else if shown && expected}
-            {#if tried?.answer.kind === 'sound'}
-              <p>The game went {expected.san}. This doesn’t count as a miss.</p>
-            {/if}
+            {#if wrong}<p>{wrong} gives too much away here.</p>{/if}
             {#if expected.note}<p>{expected.note}</p>{/if}
             <p>Play {expected.san} on the board to go on.</p>
-          {:else if tried?.answer.kind === 'other-line'}
-            <p>It belongs to “{tried.answer.name}”. This line goes another way, so try again.</p>
-          {:else if tried?.answer.kind === 'playable'}
+          {:else if detour}
             <p>
-              Strong players chose it in {count(tried.answer.games, 'game')}. This line goes another
-              way, so try again.
+              {detour.why} This line plays <strong>{moves[detour.ply]!.san}</strong>, so that’s on
+              the board now.
             </p>
+            <p>{yourTurn ? `Your move as ${capitalize(side)}.` : 'The board replies…'}</p>
+          {:else if switched}
+            <p>
+              It belongs to <strong>{line.name}</strong>, so that’s the line you’re on now.
+            </p>
+            <p>{yourTurn ? `Your move as ${capitalize(side)}.` : 'The board replies…'}</p>
           {:else if at === 0}
-            <p>Play your side from memory. The board plays the other side.</p>
+            <p>
+              Play your side from memory. The board plays the other side. Another good move won’t
+              count as a miss.
+            </p>
             {#if only && isNew}
               <p>
                 This line is new to you.
@@ -288,20 +355,22 @@
               </p>
             {/if}
           {:else if inGame && line.model}
-            <p>
-              Theory has split, so this follows {line.model.title}. A move that’s just as good
-              doesn’t count as a miss.
-            </p>
+            <p>Theory has split, so this follows {line.model.title}.</p>
           {/if}
         </Verdict>
       {/key}
-      {#if yourTurn && !shown && !checking}
-        <button class="button show" onclick={() => ((tried = null), miss())}>Show the move</button>
-      {/if}
+      <div class="row">
+        {#if yourTurn && !shown && !checking}
+          <button class="button" onclick={() => ((wrong = fork = null), miss())}>
+            Show the move
+          </button>
+        {/if}
+        <button class="button" onclick={onnext ?? another}>Skip this line</button>
+      </div>
       {#if !shown && (reply || lastYours !== null)}
         <dl>
           {#if lastYours !== null && moves[lastYours]!.note}
-            <dt>You played {label(lastYours)}</dt>
+            <dt>{detour ? 'The line played' : 'You played'} {label(lastYours)}</dt>
             <dd>{moves[lastYours]!.note}</dd>
           {/if}
           {#if reply}
@@ -330,8 +399,23 @@
   .between {
     justify-content: space-between;
   }
-  .show {
-    justify-self: start;
+  .between p {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+  select {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.7rem;
+    border: 2px solid var(--raised);
+    border-radius: var(--radius);
+    background: var(--raised);
+    font-weight: 700;
+  }
+  .other {
+    --edge: color-mix(in srgb, var(--sheet) 78%, var(--ink));
+    background: var(--sheet);
   }
   li + li {
     margin-top: 0.5rem;

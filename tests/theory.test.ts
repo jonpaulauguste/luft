@@ -4,7 +4,7 @@ import { parseLesson } from '../scripts/lesson-source';
 import { reportOn } from '../src/lib/analysis/insights';
 import { replay } from '../src/lib/analysis/position';
 import { nextCard, type Card } from '../src/lib/coach/training';
-import { LESSONS, lessonsIn, type Lesson } from '../src/lib/theory/lessons';
+import { LESSONS, lessonsIn, openingsAfter, type Lesson } from '../src/lib/theory/lessons';
 import { judgeAnswer, lineCard, nextLine, upTo } from '../src/lib/theory/practice';
 import { planReview, subjectsFor, weakSpots } from '../src/lib/theory/review';
 import { taughtIn, yourRecord } from '../src/lib/theory/yours';
@@ -37,6 +37,7 @@ describe('the lessons', () => {
         source.lines[i]!.moves.map((move) => move.uci),
       );
       expect(lessonsIn(played!.fens)).toContainEqual(entry);
+      if (i === 0) expect(played!.fens[entry.path.length]).toBe(entry.fen);
       const theory = line.moves.slice(0, line.shared);
       if (!line.trap) for (const move of theory) expect(move.games).toBeGreaterThanOrEqual(5);
       expect(line.shared).toBe(source.lines[i]!.shared);
@@ -86,9 +87,18 @@ describe('practising a line', () => {
       judgeAnswer(italian.lines, slow!, ply, { uci, san });
     const fork = slow!.moves.findIndex((move) => move.san === 'd3');
     expect(judge(fork, 'd2d3', 'd3')).toEqual({ kind: 'right' });
-    expect(judge(fork, 'd2d4', 'd4')).toEqual({ kind: 'other-line', name: centre!.name });
+    expect(judge(fork, 'd2d4', 'd4')).toEqual({ kind: 'other-line', line: centre });
     expect(judge(0, 'd2d4', 'd4')).toMatchObject({ kind: 'playable' });
     expect(judge(0, 'a2a4', 'a4')).toEqual({ kind: 'wrong' });
+  });
+  it('recognises a move that belongs to another opening', () => {
+    const start = ['d2d4', 'g8f6', 'c2c4'];
+    const after = (moves: string[], side: 'white' | 'black', except = 'kings-indian') =>
+      openingsAfter(moves, side, except).map(({ id }) => id);
+    expect(after([...start, 'e7e6'], 'black')).toEqual(['nimzo-indian']);
+    expect(after([...start, 'g7g6'], 'black')).toEqual(['grunfeld']);
+    expect(after([...start, 'h7h6'], 'black')).toEqual([]);
+    expect(after(['c2c4'], 'white', 'italian')).toEqual(['english']);
   });
   it('asks for due lines first, then new ones, and never a trap', () => {
     const cards = new Map<string, Card>();

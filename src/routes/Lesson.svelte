@@ -265,11 +265,6 @@
   nav .chip {
     text-decoration: none;
   }
-  nav .chip[aria-current] {
-    border-color: var(--on-page);
-    background: var(--on-page);
-    color: var(--page);
-  }
   .repertoire {
     display: flex;
     flex-wrap: wrap;
@@ -295,7 +290,8 @@
     width: 1.15rem;
     height: 1.15rem;
     margin: 0;
-    accent-color: var(--on-page);
+    accent-color: var(--luft);
+    color-scheme: light;
   }
   .sheet {
     scroll-margin-top: 1rem;

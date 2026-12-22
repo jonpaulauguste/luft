@@ -113,8 +113,10 @@ test('an opening can be learned, then played from memory', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Play it', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
-  await move(page, 'a2', 'a3');
-  await expect(page.getByRole('heading', { name: 'Not a3. The move is e4' })).toBeVisible();
+  await move(page, 'g2', 'g4');
+  await expect(page.getByRole('heading', { name: 'Not g4. The move is e4' })).toBeVisible({
+    timeout: 60_000,
+  });
   await move(page, 'e2', 'e4');
   await expect(page.getByText('Black played 1… e5')).toBeVisible();
   await page.getByRole('button', { name: 'Show the move' }).click();
@@ -187,6 +189,69 @@ test('an engine judges moves once a line follows one game', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Not Qxf5. The move is d3' })).toBeVisible({
     timeout: 60_000,
   });
+});
+
+test('a line carries on after another good move', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings/kings-indian/play');
+  await page.getByRole('radio', { name: '15 moves' }).check();
+  const line = 'g8f6 g7g6 f8g7 d7d6 e8g8 e7e5 b8c6 c6e7 a7a5 a8a5 f6e8'.split(' ');
+  for (const [i, uci] of line.entries()) {
+    await expect(page.getByText(`Move ${i + 1} of 15`)).toBeVisible();
+    await expect(page.getByText(`White played ${i + 1}.`)).toBeVisible();
+    await move(page, uci.slice(0, 2), uci.slice(2), true);
+  }
+  await expect(page.getByText('White played 12. Nd2')).toBeVisible();
+  // Even with the line's move on the board, yours is weighed on its merits.
+  await page.getByRole('button', { name: 'Show the move' }).click();
+  await expect(page.getByRole('heading', { name: 'The move is Ra8' })).toBeVisible();
+  await move(page, 'f7', 'f5', true);
+  await expect(page.getByRole('heading', { name: 'f5 is fine too' })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText('This line plays Ra8')).toBeVisible();
+  await expect(page.getByText('White played 13. Ba3')).toBeVisible();
+  await move(page, 'b7', 'b6', true);
+  await expect(page.getByText('White played 14. Nb3')).toBeVisible();
+});
+
+test('practice lets you change lines and openings on the way', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings/kings-indian/play');
+  const lines = page.getByRole('combobox', { name: 'Line' });
+  await expect(lines.locator('option:checked')).toHaveText('Main line: the Bayonet Attack');
+  await page.getByRole('button', { name: 'Skip this line' }).click();
+  await expect(lines.locator('option:checked')).toHaveText('Classical with 7...Na6');
+  await lines.selectOption('Main line: the Bayonet Attack');
+
+  await expect(page.getByText('White played 1. d4')).toBeVisible();
+  await move(page, 'g8', 'f6', true);
+  await expect(page.getByText('White played 2. c4')).toBeVisible();
+  await move(page, 'e7', 'e6', true);
+  await expect(
+    page.getByRole('heading', { name: 'e6 heads for the Nimzo-Indian Defence' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Stay in this line' }).click();
+  await expect(page.getByRole('heading', { name: 'e6 is fine too' })).toBeVisible();
+  for (const [i, uci] of ['f8g7', 'd7d6', 'e8g8', 'e7e5'].entries()) {
+    await expect(page.getByText(`White played ${i + 3}.`)).toBeVisible();
+    await move(page, uci.slice(0, 2), uci.slice(2), true);
+  }
+  // A move from a sibling line takes you there instead of back.
+  await expect(page.getByText('White played 7. O-O')).toBeVisible();
+  await move(page, 'b8', 'a6', true);
+  await expect(page.getByRole('heading', { name: 'Na6 is another line' })).toBeVisible();
+  await expect(lines.locator('option:checked')).toHaveText('Classical with 7...Na6');
+  await expect(page.getByText('White played 8. Be3')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Skip this line' }).click();
+  await expect(page.getByText('White played 1. d4')).toBeVisible();
+  await move(page, 'g8', 'f6', true);
+  await expect(page.getByText('White played 2. c4')).toBeVisible();
+  await move(page, 'e7', 'e6', true);
+  await page.getByRole('link', { name: 'Nimzo-Indian Defence' }).click();
+  await expect(page.getByRole('heading', { name: 'Nimzo-Indian Defence', level: 1 })).toBeVisible();
+  await expect(page.getByText('White played 1. d4')).toBeVisible();
 });
 
 test('your repertoire decides what comes up for review', async ({ page }) => {

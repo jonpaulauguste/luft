@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Pawn from './Pawn.svelte';
   import { SYMBOLS, type Badge } from './badges';
 
   interface Props {
@@ -20,7 +21,9 @@
     </div>
   {/if}
   <div class="title">
-    {#if kind}<span class="badge display" aria-hidden="true">{SYMBOLS[kind]}</span>{/if}
+    <span class="badge display" aria-hidden="true">
+      {#if kind}{SYMBOLS[kind]}{:else}<Pawn />{/if}
+    </span>
     <h2 aria-live="polite">{title}</h2>
   </div>
   {#if children}<div class="body">{@render children()}</div>{/if}
@@ -76,6 +79,12 @@
     color: var(--fill);
     font-size: 1.4rem;
   }
+  /* Without a verdict it's Luft talking. */
+  .verdict:not(.best, .good, .inaccuracy, .mistake, .blunder) .badge {
+    background: var(--luft);
+    color: var(--on-luft);
+    font-size: 1.9rem;
+  }
   .body {
     display: grid;
     gap: 0.6rem;
@@ -88,12 +97,15 @@
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 0.2rem;
-    background: #ffffff;
+    background: var(--luft);
     opacity: 0;
     animation: fly 750ms cubic-bezier(0.15, 0.8, 0.4, 1);
   }
   .burst i:nth-child(even) {
     background: var(--on-fill);
+  }
+  .burst i:nth-child(3n) {
+    background: var(--base);
   }
   .burst i:nth-child(1) {
     --x: 3rem;

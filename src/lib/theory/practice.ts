@@ -30,11 +30,9 @@ export function nextLine(
 export type Answer =
   | { kind: 'right' }
   /** Fine, but it belongs to another line of the lesson. */
-  | { kind: 'other-line'; name: string }
+  | { kind: 'other-line'; line: LessonLine }
   /** Strong players often choose it, but it isn't this line. */
   | { kind: 'playable'; games: number }
-  /** Past the shared theory: the engine likes it as much as the move in the game. */
-  | { kind: 'sound' }
   | { kind: 'wrong' };
 
 /** Below this share of games a move is too rare to call a normal choice. */
@@ -54,7 +52,7 @@ export function judgeAnswer(
       candidate.moves[ply]?.uci === move.uci &&
       candidate.moves.slice(0, ply).every((played, i) => played.uci === line.moves[i]!.uci),
   );
-  if (other) return { kind: 'other-line', name: other.name };
+  if (other) return { kind: 'other-line', line: other };
   const games = expected.also.find(([san]) => san === move.san)?.[1] ?? 0;
   return games > 0 && games / expected.of >= COMMON
     ? { kind: 'playable', games }

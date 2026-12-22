@@ -1,9 +1,9 @@
-// Draws the app icons from the pawn in src/lib/ui/Logo.svelte: `npm run icons`.
+// Draws the app icons from the pawn in src/lib/ui/Pawn.svelte: `npm run icons`.
 import { chromium } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 
-const logo = await readFile('src/lib/ui/Logo.svelte', 'utf8');
-const [square, pawn] = [...logo.matchAll(/\sd="([^"]+)"/g)].map((match) => match[1]);
+const source = await readFile('src/lib/ui/Pawn.svelte', 'utf8');
+const [square, pawn] = [...source.matchAll(/\sd="([^"]+)"/g)].map((match) => match[1]);
 
 /** The logo's tile, with a pawn that takes up this much of its height. */
 function tile(share, radius) {

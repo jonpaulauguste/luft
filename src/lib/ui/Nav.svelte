@@ -94,7 +94,7 @@
     background: color-mix(in srgb, var(--on-page) 16%, transparent);
   }
   .link[aria-current] {
-    background: var(--on-page);
+    background: linear-gradient(var(--base) 0 0) bottom / 100% 0.25rem no-repeat var(--on-page);
     color: var(--page);
   }
 
