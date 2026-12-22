@@ -1,18 +1,18 @@
 <script lang="ts">
   import { summarizeOpenings } from '../lib/analysis/insights';
   import { app } from '../lib/state/app.svelte';
+  import { openingsSide } from '../lib/state/side.svelte';
   import { LESSONS, type LessonEntry } from '../lib/theory/lessons';
   import { lineCard } from '../lib/theory/practice';
   import { choiceId } from '../lib/theory/repertoire';
   import { gamesByLesson } from '../lib/theory/yours';
-  import type { Color } from '../lib/types';
   import Board from '../lib/ui/Board.svelte';
   import { capitalize, count } from '../lib/ui/format';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
 
   /** Enough games to call it an opening of yours. */
   const OFTEN = 3;
-  let color = $state<Color>('white');
+  const color = $derived(openingsSide.color);
 
   const reports = $derived(app.chosenReports.filter((report) => report.game.color === color));
   const played = $derived(gamesByLesson(reports));
@@ -75,7 +75,9 @@
       <legend class="visually-hidden">Your colour</legend>
       {#each ['white', 'black'] as const as option (option)}
         <label class="chip">
-          <input type="radio" bind:group={color} value={option} /> With {capitalize(option)}
+          <input type="radio" bind:group={openingsSide.color} value={option} /> With {capitalize(
+            option,
+          )}
         </label>
       {/each}
     </fieldset>

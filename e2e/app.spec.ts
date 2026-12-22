@@ -414,6 +414,37 @@ test('the side menu peeks open over the page, and can stay open', async ({ page 
   await expect.poll(inMenu).toBe(false);
 });
 
+test('going back from an opening shows the side you came from', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings');
+  await page.getByRole('radio', { name: 'With Black' }).check();
+  await page.getByRole('link', { name: /Sicilian Najdorf/ }).click();
+  await page.getByRole('link', { name: 'All openings' }).click();
+  await expect(page.getByRole('radio', { name: 'With Black' })).toBeChecked();
+  await expect(page.getByRole('link', { name: /Sicilian Najdorf/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'With Black' })).toBeChecked();
+});
+
+test('can be saved to a home screen with its own icon', async ({ page }) => {
+  await page.goto('/');
+  const icons = await page.evaluate(async () => {
+    const link = (rel: string) =>
+      document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)!.href;
+    const manifest = (await (await fetch(link('manifest'))).json()) as { icons: { src: string }[] };
+    const sources = manifest.icons.map(({ src }) => new URL(src, link('manifest')).href);
+    return Promise.all(
+      [link('apple-touch-icon'), ...sources].map(async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return image.naturalWidth;
+      }),
+    );
+  });
+  expect(icons).toEqual([180, 192, 512, 512]);
+});
+
 test('one speed filter applies everywhere and is remembered', async ({ page }) => {
   await connect(page);
   await waitForAnalysis(page);
