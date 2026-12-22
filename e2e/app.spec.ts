@@ -325,6 +325,95 @@ test('the board can be played with the keyboard alone', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Moves you’re trying' })).toHaveText(/1\.\s*f4/);
 });
 
+test('on a phone the board fills the width and fits above the menu', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await serveGames(page);
+  await connect(page);
+  await waitForAnalysis(page);
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  for (const route of [
+    'openings/italian',
+    'openings/italian/play',
+    'train',
+    'masters/carlsen/1ci7ctlln9d',
+    'games/00000000-0000-4000-8000-000000000001/4',
+  ]) {
+    await page.goto(`/#/${route}`);
+    const board = page.locator('cg-board');
+    // Squares are whole screen pixels, so up to a pixel per square is left over, half on each side.
+    await expect
+      .poll(async () => (await board.boundingBox())?.width, route)
+      .toBeGreaterThanOrEqual(384);
+    const { x, y, width, height } = (await board.boundingBox())!;
+    expect(x).toBeCloseTo((390 - width) / 2);
+    const pill = (await menu.boundingBox())!;
+    expect(y + height, `${route} fits`).toBeLessThanOrEqual(pill.y);
+  }
+  // A tap on the piece, then on its square: 3.Nc3 instead of the game's move.
+  await page.getByRole('button', { name: 'Try another move' }).click();
+  const box = (await page.locator('cg-board').boundingBox())!;
+  const tap = (file: number, rank: number) =>
+    page.touchscreen.tap(
+      box.x + ((file + 0.5) * box.width) / 8,
+      box.y + ((rank + 0.5) * box.height) / 8,
+    );
+  await tap(3, 1);
+  await tap(3, 2);
+  await expect(page.getByRole('button', { name: 'Back to the game' })).toBeVisible();
+  await expect(page.getByText(/d6/).first()).toBeVisible();
+
+  await menu.getByRole('link', { name: 'Masters' }).tap();
+  await expect(menu.getByRole('link', { name: 'Masters' })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByText('Masters')).toBeInViewport();
+  await context.close();
+});
+
+test('the side menu peeks open over the page, and can stay open', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings/italian');
+  const board = page.locator('cg-board');
+  // The engine's first answer means the board has settled.
+  await expect(page.getByRole('img', { name: /^Evaluation:/ })).toBeVisible();
+  const before = await board.boundingBox();
+  expect(before).not.toBeNull();
+  /** Whether the menu covers a spot that only the open menu reaches. */
+  const inMenu = () =>
+    page.evaluate(
+      () => !!document.elementFromPoint(120, 200)?.closest('header:has([aria-label="Main"])'),
+    );
+  expect(await inMenu()).toBe(false);
+
+  await page.mouse.move(30, 200);
+  await expect.poll(inMenu).toBe(true);
+  expect(await board.boundingBox()).toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect.poll(inMenu).toBe(false);
+  await page.mouse.move(700, 500);
+  await page.mouse.move(30, 200);
+  await expect.poll(inMenu).toBe(true);
+  await page.mouse.move(700, 500);
+  await expect.poll(inMenu).toBe(false);
+
+  await page.getByRole('link', { name: 'Settings' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Keep open' })).toBeFocused();
+  await expect.poll(inMenu).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Fold menu' })).toBeVisible();
+  await expect.poll(inMenu).toBe(true);
+  expect((await board.boundingBox())!.x).toBeGreaterThan(before!.x);
+  await page.reload();
+  await expect(board).toBeVisible();
+  await expect.poll(inMenu).toBe(true);
+  await page.getByRole('button', { name: 'Fold menu' }).click();
+  await page.mouse.move(700, 500);
+  await expect.poll(inMenu).toBe(false);
+});
+
 test('one speed filter applies everywhere and is remembered', async ({ page }) => {
   await connect(page);
   await waitForAnalysis(page);
@@ -459,6 +548,16 @@ for (const scheme of ['light', 'dark'] as const) {
       if (route === master)
         await expect(page.getByRole('link', { name: 'Learn the Italian Game' })).toBeVisible();
       await check(route);
+      if (route === 'coach') {
+        await page.mouse.move(30, 200);
+        await expect(page.getByRole('button', { name: 'Keep open' })).toBeInViewport();
+        await page.waitForTimeout(250);
+        await check('menu open');
+        await page.getByRole('button', { name: 'Keep open' }).click();
+        await check('menu pinned');
+        await page.getByRole('button', { name: 'Fold menu' }).click();
+        await page.mouse.move(700, 500);
+      }
       if (route === 'train') {
         await page.getByRole('button', { name: 'Show the answer' }).click();
         await expect(page.getByRole('button', { name: /evaluated/ }).first()).toBeVisible();
