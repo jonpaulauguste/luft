@@ -9,6 +9,7 @@
   import AnalysisBoard from '../lib/ui/AnalysisBoard.svelte';
   import EngineLines from '../lib/ui/EngineLines.svelte';
   import { formatDay } from '../lib/ui/format';
+  import { lessonsIn } from '../lib/theory/lessons';
   import MoveList from '../lib/ui/MoveList.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import WinGraph from '../lib/ui/WinGraph.svelte';
@@ -29,6 +30,7 @@
   untrack(load);
 
   const played = $derived(game ? movesOf(game) : null);
+  const lesson = $derived(played ? lessonsIn(played.fens).at(-1) : undefined);
   const last = $derived((played?.moves.length ?? 0) as number);
   let at = $state(0);
   let flipped = $state(false);
@@ -156,6 +158,9 @@
           <div>
             <h2>{game.opening || 'Unknown opening'}</h2>
             <p class="soft">{HOW[game.result]} after {played.moves.at(-1)!.number} moves.</p>
+            {#if lesson}
+              <a href="#/openings/{lesson.id}">Learn the {lesson.name}</a>
+            {/if}
           </div>
         </div>
       {/if}

@@ -29,10 +29,9 @@ test('from username to review, openings and practice', async ({ page }) => {
   );
 
   await page.getByRole('link', { name: 'Openings' }).click();
-  await expect(page.getByText(/tournament games between players rated 2400/)).toBeVisible();
-  await expect(page.getByRole('heading', { name: /^You play Qh5\. Masters prefer/ })).toBeVisible();
-  await page.getByRole('radio', { name: 'As Black' }).check();
-  await expect(page.getByText('Your opponents left master play before you did')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How your openings score' })).toBeVisible();
+  await page.getByRole('radio', { name: 'With Black' }).check();
+  await expect(page.getByRole('link', { name: /Sicilian Najdorf/ })).toBeVisible();
 
   await page.getByRole('link', { name: 'Train' }).click();
   await expect(page.getByText('3 positions ready')).toBeVisible();
@@ -45,6 +44,11 @@ test('from username to review, openings and practice', async ({ page }) => {
 /** Taps a square, seen from White's side unless told otherwise. */
 async function tap(page: Page, square: string, flipped = false) {
   const board = page.locator('.sheet cg-board').first();
+  // The board measures itself a frame after scrolling, which a test would outrun.
+  await board.evaluate(async (element) => {
+    element.scrollIntoView({ block: 'center' });
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  });
   const box = (await board.boundingBox())!;
   const file = square.charCodeAt(0) - 97;
   const rank = Number(square[1]) - 1;
@@ -87,6 +91,75 @@ test('practice hides the evaluation until solved, then lets you play on', async 
   await expect(page.getByRole('heading', { name: /^Qe2 is/ })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Back to the answer' }).click();
   await expect(page.getByRole('heading', { name: 'Qxf7# is the strongest move' })).toBeVisible();
+});
+
+test('an opening can be learned, then played from memory', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings');
+  await page.getByRole('link', { name: /Scotch Game/ }).click();
+  await expect(page.getByRole('heading', { name: 'What White wants' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next: e4' }).click();
+  await expect(page.getByRole('heading', { name: '1. e4' })).toBeVisible();
+  await expect(page.getByText(/of strong players choose it here/)).toBeVisible();
+  // Playing the lesson's own move on the board moves the lesson along.
+  await move(page, 'e7', 'e5');
+  await expect(page.getByRole('heading', { name: '1… e5' })).toBeVisible();
+  await page.getByRole('radio', { name: /^4\.\.\.Bc5/ }).check({ force: true });
+  await page.getByRole('radio', { name: '15 moves' }).check();
+  await page.getByRole('button', { name: /^Qe6/ }).click();
+  await expect(page.getByText(/The line stops here because/)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Play it', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
+  await move(page, 'a2', 'a3');
+  await expect(page.getByRole('heading', { name: 'Not a3. The move is e4' })).toBeVisible();
+  await move(page, 'e2', 'e4');
+  await expect(page.getByText('Black played 1… e5')).toBeVisible();
+  await page.getByRole('button', { name: 'Show the move' }).click();
+  await expect(page.getByRole('heading', { name: 'The move is Nf3' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Play Black instead' }).click();
+  await expect(page.getByText('White played 1. e4')).toBeVisible();
+});
+
+test('finishing an opening line saves your progress', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings/vienna/play');
+  const line = [
+    ['e2', 'e4'],
+    ['b1', 'c3'],
+    ['f2', 'f4'],
+    ['f4', 'e5'],
+    ['d1', 'f3'],
+  ];
+  for (const [i, [from, to]] of line.entries()) {
+    await expect(page.getByText(`Move ${i + 1} of 5`)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
+    await move(page, from!, to!);
+  }
+  await expect(page.getByRole('heading', { name: 'You know this line' })).toBeVisible();
+  await page.reload();
+  await page.goto('/#/openings');
+  await expect(page.getByRole('link', { name: /Vienna Game/ })).toContainText('You know 1 of 3');
+});
+
+test('grandmaster games can be filtered, replayed and traced to a lesson', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/masters');
+  await page.getByRole('link', { name: 'Alireza Firouzja' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alireza Firouzja');
+  await page.getByLabel('Opponent').fill('carlsen');
+  await page
+    .getByRole('link', { name: /^(Won|Lost|Drew).*Magnus Carlsen/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Forward' }).click();
+  await expect(board(page)).toHaveAccessibleName(/after move 1/);
+
+  await page.goto('/#/openings/najdorf');
+  await page.getByRole('list').filter({ hasText: ' against ' }).getByRole('link').first().click();
+  await page.getByRole('link', { name: 'Learn the Sicilian Najdorf' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sicilian Najdorf');
 });
 
 test('review lets you try moves, follow engine lines and return', async ({ page }) => {
@@ -183,6 +256,7 @@ test('one speed filter applies everywhere and is remembered', async ({ page }) =
   await expect(page.getByRole('checkbox', { name: 'Rapid' })).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Daily' }).check();
   await page.getByRole('checkbox', { name: 'Rapid' }).uncheck();
+  await page.goto('/#/train');
   await expect(page.getByRole('heading', { name: 'No daily games yet' })).toBeVisible();
 });
 
@@ -248,10 +322,16 @@ for (const scheme of ['light', 'dark'] as const) {
         violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`),
       ).toEqual([]);
       await page.setViewportSize({ width: 360, height: 740 });
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `${name} scrolls sideways on a phone`).toBe(0);
+      const sticksOut = await page.evaluate(async () => {
+        // Boards take their new size a frame after the window does.
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+        const { scrollWidth, clientWidth } = document.documentElement;
+        if (scrollWidth === clientWidth) return [];
+        return [...document.querySelectorAll('main *')]
+          .filter((element) => element.getBoundingClientRect().right > clientWidth + 1)
+          .map((element) => `${element.tagName} ${element.className} ${element.textContent}`);
+      });
+      expect(sticksOut, `${name} scrolls sideways on a phone`).toEqual([]);
       await page.setViewportSize({ width: 1280, height: 800 });
     };
     await page.goto('/');
@@ -259,11 +339,26 @@ for (const scheme of ['light', 'dark'] as const) {
     await connect(page);
     await waitForAnalysis(page);
     const review = 'games/00000000-0000-4000-8000-000000000001/4';
-    for (const route of ['coach', 'games', review, 'openings', 'train', 'settings']) {
+    const master = 'masters/carlsen/1ci7ctlln9d';
+    for (const route of [
+      'coach',
+      'games',
+      review,
+      'openings',
+      'openings/italian',
+      'openings/italian/play',
+      'masters',
+      master,
+      'train',
+      'settings',
+    ]) {
       await page.goto(`/#/${route}`);
       if (route === review)
         await expect(page.getByRole('button', { name: /evaluated/ }).first()).toBeVisible();
-      if (route === 'openings') await expect(page.getByText(/tournament games/)).toBeVisible();
+      if (route === 'openings/italian')
+        await expect(page.getByText(/tournament games/)).toBeVisible();
+      if (route === master)
+        await expect(page.getByRole('link', { name: 'Learn the Italian Game' })).toBeVisible();
       await check(route);
       if (route === 'train') {
         await page.getByRole('button', { name: 'Show the answer' }).click();

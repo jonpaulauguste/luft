@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MasterBook } from '../src/lib/book/book';
 import { positionKey } from '../src/lib/book/key';
 import {
-  findDepartures,
   findPriorities,
   openingFamily,
   reportOn,
@@ -48,33 +46,11 @@ describe('priorities', () => {
 });
 
 describe('openings', () => {
-  const { fens } = replay(uciMoves(SANS))!;
-  const book = new MasterBook({
-    meta: { games: 10, scanned: 100, positions: 5, from: 2020, to: 2026 },
-    positions: {
-      [positionKey(fens[0]!)]: [['e2e4', 5, 3, 2, 'A–B, 2024']],
-      [positionKey(fens[1]!)]: [['e7e5', 5, 3, 2, 'A–B, 2024']],
-      [positionKey(fens[2]!)]: [['g1f3', 5, 3, 2, 'A–B, 2024']],
-      [positionKey(fens[3]!)]: [['b8c6', 5, 3, 2, 'A–B, 2024']],
-      [positionKey(fens[4]!)]: [['f1b5', 5, 3, 2, 'A–B, 2024']],
-    },
-  });
-
-  it('finds where you left master play and what they do instead', () => {
-    const [spot, ...rest] = findDepartures([report(1, 100), report(2, 300)], book);
-    expect(rest).toEqual([]);
-    expect(spot).toMatchObject({ played: 'Bc4', path: '1. e4 e5 2. Nf3 Nc6' });
-    expect(spot!.games).toHaveLength(2);
-    expect(spot!.masters[0]).toMatchObject({ san: 'Bb5', games: 10 });
-  });
-  it('does not blame you when your opponent leaves first', () => {
-    expect(findDepartures([report(1, 0, { color: 'black' })], book)).toEqual([]);
-  });
   it('gives transpositions the same key', () => {
     const one = replay(uciMoves('d4 d5 c4 e6 Nc3 Nf6'))!.fens.at(-1)!;
     const two = replay(uciMoves('c4 e6 Nc3 d5 d4 Nf6'))!.fens.at(-1)!;
     expect(positionKey(one)).toBe(positionKey(two));
-    expect(positionKey(one)).not.toBe(positionKey(fens[0]!));
+    expect(positionKey(one)).not.toBe(positionKey(replay([])!.fens[0]!));
   });
   it('groups variations and scores them', () => {
     expect(openingFamily('Caro Kann Defense Exchange Variation')).toBe('Caro Kann Defense');

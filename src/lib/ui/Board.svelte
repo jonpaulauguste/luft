@@ -4,7 +4,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import { chessgroundDests } from 'chessops/compat';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { positionFrom } from '../analysis/position';
   import type { Color } from '../types';
   import { badgeSvg, type Badge } from './badges';
@@ -120,9 +120,14 @@
     board = Chessground(element, { ...config(), animation: { enabled: animate, duration: 180 } });
     return () => board?.destroy();
   });
+  let listening = untrack(() => !!onmove);
   $effect(() => {
     const next = config();
     board?.set(next);
+    // chessground only listens for taps on boards that were playable when they were drawn.
+    if (listening || next.viewOnly) return;
+    listening = true;
+    board?.redrawAll();
   });
 </script>
 

@@ -216,7 +216,7 @@
     <NoneChosen />
   {:else if !current || !report || !fen || !evaluation}
     <div class="empty stack">
-      {#if app.cards.size > 0}
+      {#if [...app.cards.keys()].some((id) => !id.startsWith('line:'))}
         <h2>You’re done for now</h2>
         <p>Positions come back after longer and longer breaks as you solve them.</p>
       {:else}

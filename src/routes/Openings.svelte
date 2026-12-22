@@ -1,47 +1,43 @@
 <script lang="ts">
-  import { findDepartures, summarizeOpenings } from '../lib/analysis/insights';
-  import { loadBook, type MasterBook } from '../lib/book/book';
+  import { summarizeOpenings } from '../lib/analysis/insights';
   import { app } from '../lib/state/app.svelte';
+  import { LESSONS, type LessonEntry } from '../lib/theory/lessons';
+  import { lineCard } from '../lib/theory/practice';
+  import { gamesByLesson } from '../lib/theory/yours';
   import type { Color } from '../lib/types';
   import Board from '../lib/ui/Board.svelte';
   import { capitalize, count } from '../lib/ui/format';
-  import NoneChosen from '../lib/ui/NoneChosen.svelte';
-  import Progress from '../lib/ui/Progress.svelte';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
 
   let color = $state<Color>('white');
-  let book = $state.raw<MasterBook | null>(null);
-  let failed = $state(false);
-
-  function load() {
-    failed = false;
-    loadBook().then(
-      (loaded) => (book = loaded),
-      () => (failed = true),
-    );
-  }
-  load();
 
   const reports = $derived(app.chosenReports.filter((report) => report.game.color === color));
+  const played = $derived(gamesByLesson(reports));
   const openings = $derived(summarizeOpenings(reports));
-  const departures = $derived(book ? findDepartures(reports, book) : []);
-  let limit = $state(5);
+  const lessons = $derived(
+    LESSONS.filter((lesson) => lesson.side === color)
+      .map((lesson) => ({
+        lesson,
+        games: played.get(lesson.id)?.length ?? 0,
+        learned: learned(lesson),
+      }))
+      .sort((a, b) => b.games - a.games),
+  );
 
-  const share = (part: number, whole: number) => `${Math.round((100 * part) / whole)}%`;
-  function cost(loss: number) {
-    if (loss < 2) return 'The engine sees no real harm in it.';
-    return `It gives away about ${Math.round(loss)} points of win chance.`;
+  function learned({ id, lines }: LessonEntry) {
+    return lines.filter((line) => (app.cards.get(lineCard(id, line, color))?.streak ?? 0) > 0)
+      .length;
   }
 </script>
 
 <header class="page-head">
-  <h1>Your openings</h1>
+  <h1>Learn an opening</h1>
   <div class="head-row">
     <fieldset class="chips">
-      <legend class="visually-hidden">Colour you played</legend>
+      <legend class="visually-hidden">Your colour</legend>
       {#each ['white', 'black'] as const as option (option)}
         <label class="chip">
-          <input type="radio" bind:group={color} value={option} /> As {capitalize(option)}
+          <input type="radio" bind:group={color} value={option} /> With {capitalize(option)}
         </label>
       {/each}
     </fieldset>
@@ -50,101 +46,36 @@
 </header>
 
 <div class="sheet">
-  <Progress />
+  <ul class="lessons">
+    {#each lessons as { lesson, games, learned } (lesson.id)}
+      <li>
+        <a href="#/openings/{lesson.id}">
+          <div class="board">
+            <Board
+              fen={lesson.fen}
+              orientation={lesson.side}
+              coordinates={false}
+              label="{lesson.name}, starting position"
+            />
+          </div>
+          <div>
+            <h2>{lesson.name}</h2>
+            <p>{lesson.tagline}</p>
+            <p class="soft">
+              {games > 0 ? `In ${count(games, 'game')} of yours. ` : ''}{learned > 0
+                ? `You know ${learned} of ${count(lesson.lines.length, 'line')}.`
+                : count(lesson.lines.length, 'line')}
+            </p>
+          </div>
+        </a>
+      </li>
+    {/each}
+  </ul>
 
-  {#if app.games.length > 0 && app.chosenGames.length === 0}
-    <NoneChosen />
-  {:else if reports.length === 0}
-    <p class="empty">No analyzed games as {capitalize(color)} yet.</p>
-  {:else}
+  {#if openings.length > 0}
     <section>
-      <h2>Where you leave master play</h2>
-      {#if failed}
-        <div class="stack">
-          <p class="error" role="alert">Couldn’t load the master games.</p>
-          <button class="button" onclick={load}>Try again</button>
-        </div>
-      {:else if !book}
-        <p class="soft" role="status">Loading master games…</p>
-      {:else}
-        <p class="soft intro">
-          Your first move that masters rarely or never play, compared with
-          {book.meta.games.toLocaleString()} tournament games between players rated 2400 or higher,
-          {book.meta.from} to {book.meta.to}. Leaving book isn’t a mistake by itself, so check the
-          cost.
-        </p>
-        {#if departures.length === 0}
-          <p>Your opponents left master play before you did in every game.</p>
-        {/if}
-        <ul class="departures">
-          {#each departures.slice(0, limit) as spot (spot.fen + spot.playedUci)}
-            <li>
-              <div class="board">
-                <Board
-                  fen={spot.fen}
-                  orientation={color}
-                  coordinates={false}
-                  arrows={[
-                    { uci: spot.playedUci, brush: 'red' },
-                    ...spot.masters
-                      .slice(0, 1)
-                      .map((m) => ({ uci: m.uci, brush: 'green' as const })),
-                  ]}
-                  label="Position after {spot.path || 'no moves'}"
-                />
-              </div>
-              <div class="stack">
-                <h3>You play {spot.played}. Masters prefer {spot.masters[0]!.san}.</h3>
-                <p class="soft">{spot.path || 'Starting position'}</p>
-                <p>{cost(spot.loss)} Seen in {count(spot.games.length, 'game')}.</p>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Master move</th>
-                      <th scope="col">Games</th>
-                      <th scope="col">{capitalize(color)} wins</th>
-                      <th scope="col">Draws</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {#each spot.masters as option (option.uci)}
-                      <tr class="numeric">
-                        <th scope="row">{option.san}</th>
-                        <td>{option.games.toLocaleString()}</td>
-                        <td>{share(option[color], option.games)}</td>
-                        <td>{share(option.draws, option.games)}</td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-                <p class="soft">
-                  Strongest pairing to choose {spot.masters[0]!.san}: {spot.masters[0]!.example}
-                </p>
-                <div class="row">
-                  <a href="#/games/{spot.games[0]!.id}/{spot.games[0]!.ply + 1}">
-                    See it in your game
-                  </a>
-                  <a
-                    href="https://lichess.org/analysis/standard/{spot.fen.replaceAll(' ', '_')}"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Explore on Lichess
-                  </a>
-                </div>
-              </div>
-            </li>
-          {/each}
-        </ul>
-        {#if limit < departures.length}
-          <button class="button" onclick={() => (limit += 10)}>Show more positions</button>
-        {/if}
-      {/if}
-    </section>
-
-    <section>
-      <h2>What you play as {capitalize(color)}</h2>
-      <table class="summary">
+      <h2>How your openings score with {capitalize(color)}</h2>
+      <table>
         <thead>
           <tr>
             <th scope="col">Opening</th>
@@ -169,41 +100,50 @@
 </div>
 
 <style>
-  section + section {
+  .lessons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
+    gap: 1.25rem;
+  }
+  .lessons a {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 1.25rem;
+    height: 100%;
+    padding: 1rem;
+    border-radius: 1.25rem;
+    background: var(--surface);
+    text-decoration: none;
+  }
+  .lessons a:hover {
+    background: var(--sunken);
+  }
+  /* The global link colour is for text links. This whole card is one. */
+  .lessons a:not(.button) {
+    color: var(--ink);
+  }
+  .board {
+    pointer-events: none;
+  }
+  .lessons h2 {
+    margin-bottom: 0.4rem;
+    font-size: 1.4rem;
+  }
+  .lessons p {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+  .lessons p + p {
+    margin-top: 0.4rem;
+  }
+  section {
     margin-top: 3.5rem;
   }
-  .intro {
-    max-width: 65ch;
-    margin: 0.5rem 0 1rem;
-  }
-  .departures {
-    margin-bottom: 1.5rem;
-  }
-  .departures > li {
-    display: grid;
-    grid-template-columns: 20rem minmax(0, 1fr);
-    gap: 2rem;
-    padding: 1.75rem 0;
-  }
-  .departures .stack {
-    gap: 0.6rem;
-    align-content: start;
-    min-width: 0;
-  }
-  .departures h3 {
-    font-family: var(--display);
-    font-size: 1.5rem;
-    font-stretch: 88%;
-    font-weight: 600;
-    line-height: 1.15;
-  }
   table {
-    border-collapse: collapse;
-  }
-  .summary {
     width: 100%;
     max-width: 46rem;
     margin-top: 1rem;
+    border-collapse: collapse;
   }
   th,
   td {
@@ -216,13 +156,10 @@
     color: var(--ink-soft);
     font-weight: 600;
   }
-  @media (max-width: 800px) {
-    .departures > li {
-      grid-template-columns: minmax(0, 1fr);
+  @media (max-width: 500px) {
+    .lessons a {
+      grid-template-columns: 6.5rem minmax(0, 1fr);
       gap: 1rem;
-    }
-    .board {
-      max-width: 20rem;
     }
     th,
     td {

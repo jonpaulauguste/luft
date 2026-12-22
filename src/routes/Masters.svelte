@@ -148,6 +148,9 @@
 </div>
 
 <style>
+  nav {
+    min-width: 0;
+  }
   .chip {
     text-decoration: none;
   }

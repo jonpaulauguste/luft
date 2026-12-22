@@ -3,7 +3,13 @@ import type { PlayerId } from './players';
 
 /** "Sicilian Defense: Najdorf Variation" becomes "Sicilian Defense". */
 export const family = (opening: string) => opening.split(/[:,]/)[0]!.trim();
-export const surnameOf = (name: string) => name.split(' ').at(-1)!;
+/** What people call these players, where it isn't the last word of the name. */
+const KNOWN_AS: Record<string, string> = {
+  'Ding Liren': 'Ding',
+  'Gukesh Dommaraju': 'Gukesh',
+  'Praggnanandhaa R.': 'Praggnanandhaa',
+};
+export const surnameOf = (name: string) => KNOWN_AS[name] ?? name.split(' ').at(-1)!;
 export const opponentOf = (game: MasterGame) => (game.color === 'white' ? game.black : game.white);
 export function resultFor(game: MasterGame): 'win' | 'loss' | 'draw' {
   if (game.result === 'd') return 'draw';

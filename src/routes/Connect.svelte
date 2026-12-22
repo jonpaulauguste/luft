@@ -25,8 +25,8 @@
     <p><Logo size="large" /></p>
     <h1>See what your own games are trying to teach you</h1>
     <p class="lead">
-      Luft reads your finished chess.com games, finds the mistakes that cost you most, and compares
-      your openings with master play.
+      Luft reads your finished chess.com games, finds the mistakes that cost you most, and teaches
+      you the openings you play.
     </p>
     <form class="stack" onsubmit={submit}>
       <label for="username">Your chess.com username</label>

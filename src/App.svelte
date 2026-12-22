@@ -5,6 +5,7 @@
   import Connect from './routes/Connect.svelte';
   import Coach from './routes/Coach.svelte';
   import Games from './routes/Games.svelte';
+  import Lesson from './routes/Lesson.svelte';
   import MasterGame from './routes/MasterGame.svelte';
   import Masters from './routes/Masters.svelte';
   import Openings from './routes/Openings.svelte';
@@ -63,7 +64,13 @@
       {:else if route.page === 'games'}
         <Games />
       {:else if route.page === 'openings'}
-        <Openings />
+        {#if route.lesson}
+          {#key route.lesson}
+            <Lesson id={route.lesson} mode={route.mode} />
+          {/key}
+        {:else}
+          <Openings />
+        {/if}
       {:else if route.page === 'masters'}
         {#if route.player && route.game}
           {#key route.game}
