@@ -7,7 +7,8 @@ const DATE = new Intl.DateTimeFormat(undefined, {
 });
 export const formatDate = (unixSeconds: number) => DATE.format(unixSeconds * 1000);
 
-export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const RESULT_TEXT = { win: 'Won', loss: 'Lost', draw: 'Drew' } as const;

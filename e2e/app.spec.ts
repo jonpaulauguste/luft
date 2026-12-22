@@ -171,9 +171,9 @@ test('a line can be finished, then played on against the engine', async ({ page 
   await expect(page.getByRole('heading', { name: 'Looking back' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
-  await page.getByRole('button', { name: 'Resign' }).click();
-  await expect(page.getByRole('heading', { name: 'You resigned' })).toBeVisible();
-  await expect(page.getByText(/^(Where it turned:|You made no real mistakes.)$/)).toBeVisible({
+  await page.getByRole('button', { name: 'End and review' }).click();
+  await expect(page.getByRole('heading', { name: 'Where you went wrong' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Your win chance over the game/ })).toBeVisible({
     timeout: 60_000,
   });
   await expect(bar(page)).toBeVisible();
@@ -241,6 +241,69 @@ test('a line carries on after another good move', async ({ page }) => {
   await expect(page.getByText('White played 12. Nd2')).toBeVisible();
   await move(page, 'a5', 'a8', true);
   await expect(page.getByText('White played 13. Ba3')).toBeVisible();
+});
+
+test('free play names what you play, answers it and shows where it went wrong', async ({
+  page,
+}) => {
+  await connect(page);
+  await page.goto('/#/train/openings');
+  await page.getByRole('link', { name: 'Free play' }).click();
+  const strength = page.getByRole('slider', { name: /^Strength/ });
+  await strength.press('End');
+  await page.getByRole('radio', { name: 'Black' }).check();
+  await page.getByRole('button', { name: 'Start the game' }).click();
+  await expect(page.getByRole('heading', { name: 'Your move as Black' })).toBeVisible();
+  await expect(page.getByText(/^Strong players have reached this position in/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await expect(strength).toHaveValue('3190');
+  await page.getByRole('radio', { name: 'White' }).check();
+  await page.getByRole('button', { name: 'Start the game' }).click();
+  const moves = page.getByRole('list', { name: 'Moves' }).getByRole('button');
+  await move(page, 'e2', 'e4');
+  await expect(moves).toHaveCount(2);
+  await expect(bar(page)).toHaveCount(0);
+  // Gives away a bishop, whatever the board replied.
+  await move(page, 'f1', 'a6');
+  await expect(page.getByText(/^Past what strong players usually play/)).toBeVisible();
+  await expect(moves).toHaveCount(4, { timeout: 60_000 });
+  await page.getByRole('button', { name: 'End and review' }).click();
+  await expect(page.getByText(/You left the usual paths with 2\. Ba6/)).toBeVisible();
+  const slip = page.getByRole('button', { name: /2\. Ba6 \d+% to \d+%/ });
+  await expect(slip).toBeVisible({ timeout: 60_000 });
+  await slip.click();
+  await expect(board(page)).toHaveAccessibleName(/ b KQkq /);
+  await page.getByRole('button', { name: 'Play on from this position' }).click();
+  await expect(moves).toHaveCount(4, { timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
+});
+
+test('a finished line shows the moves you tried and what they cost', async ({ page }) => {
+  await connect(page);
+  await page.goto('/#/openings/vienna/play');
+  await page.getByRole('radio', { name: '10 moves' }).check();
+  const line = 'e2e4 b1c3 f2f4 f4e5 d1f3 d2d3 b2c3 f1e2 f3g3 c3c4'.split(' ');
+  for (const [i, uci] of line.entries()) {
+    await expect(page.getByText(`Move ${i + 1} of 10`)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
+    if (i === 5) {
+      await expect(page.getByText('Black played 5… f5')).toBeVisible();
+      await move(page, 'f3', 'f5');
+      await expect(page.getByRole('heading', { name: 'Not Qxf5. The move is d3' })).toBeVisible({
+        timeout: 60_000,
+      });
+    }
+    await move(page, uci.slice(0, 2), uci.slice(2));
+  }
+  await expect(page.getByRole('heading', { name: 'Where you went wrong' })).toBeVisible();
+  const slip = page.getByRole('button', { name: /6\. Qxf5 \d+% to \d+%/ });
+  await expect(slip).toBeVisible();
+  await expect(page.getByText(/^You tried this first\. Loses your queen/)).toBeVisible();
+  await slip.click();
+  await expect(board(page)).toHaveAccessibleName(/3pPQ2/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(board(page)).toHaveAccessibleName(/3pPp2/);
 });
 
 test('practice lets you change lines and openings on the way', async ({ page }) => {
@@ -669,6 +732,7 @@ for (const scheme of ['light', 'dark'] as const) {
       master,
       'train',
       'train/openings',
+      'train/free',
       'progress',
       'settings',
       'privacy',
@@ -698,14 +762,28 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('button', { name: /evaluated/ }).first()).toBeVisible();
         await check('train, answered');
       }
+      if (route === 'train/free') {
+        await page.getByRole('button', { name: 'Start the game' }).click();
+        await move(page, 'f2', 'f3');
+        const moves = page.getByRole('list', { name: 'Moves' }).getByRole('button');
+        await expect(moves).toHaveCount(2, { timeout: 60_000 });
+        await page.getByText('Change the strength').click();
+        await check('free play, playing');
+        await move(page, 'g2', 'g4');
+        await page.getByRole('button', { name: 'End and review' }).click();
+        await expect(page.getByRole('img', { name: /^Your win chance over/ })).toBeVisible({
+          timeout: 60_000,
+        });
+        await check('free play, over');
+      }
       if (route === 'openings/italian') {
         await page.getByRole('list', { name: 'Moves' }).getByRole('button').last().click();
         await page.getByRole('button', { name: 'Play on from here' }).click();
         await check('play on, setup');
         await page.getByRole('button', { name: 'Start the game' }).click();
         await check('play on, playing');
-        await page.getByRole('button', { name: 'Resign' }).click();
-        await check('play on, over');
+        await expect(page.getByRole('button', { name: 'Take back' })).toBeVisible();
+        await page.getByRole('button', { name: 'Start over' }).click();
       }
     }
   });

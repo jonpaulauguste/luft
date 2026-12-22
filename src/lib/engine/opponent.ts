@@ -12,9 +12,13 @@ export const strengthFor = (rating: number | undefined) =>
 /** Stockfish, holding back to a chosen strength. */
 export class Opponent {
   #worker: EngineWorker;
+  /** Can change between moves. */
+  strength: number;
+  #set: number;
   #answer: { resolve: (uci: string) => void; reject: (error: Error) => void } | null = null;
 
   constructor(strength: number, start: () => EngineWorker = startWorker) {
+    this.strength = this.#set = strength;
     this.#worker = start();
     this.#worker.onmessage = (event: MessageEvent) => {
       const uci = /^bestmove (\S+)/.exec(String(event.data))?.[1];
@@ -41,6 +45,10 @@ export class Opponent {
   reply(moves: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
       this.#answer = { resolve, reject };
+      if (this.strength !== this.#set) {
+        this.#set = this.strength;
+        this.#worker.postMessage(`setoption name UCI_Elo value ${this.strength}`);
+      }
       this.#worker.postMessage(`position startpos moves ${moves.join(' ')}`);
       this.#worker.postMessage(`go nodes ${NODES}`);
     });

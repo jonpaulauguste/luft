@@ -130,14 +130,12 @@
     create();
     return () => board?.destroy();
   });
-  let listening = untrack(() => !!onmove);
   $effect(() => {
     const next = config();
     board?.set(next);
-    // chessground only listens for taps on boards that were playable when they were created.
-    if (listening || next.viewOnly) return;
-    listening = true;
-    untrack(create);
+    // chessground only listens for taps if the board was playable when it was last drawn in full,
+    // which happens on creation and when it's turned around.
+    if (board && !next.viewOnly && !element.classList.contains('manipulable')) untrack(create);
   });
 </script>
 

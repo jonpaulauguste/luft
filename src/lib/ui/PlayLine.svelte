@@ -1,11 +1,16 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { THRESHOLDS } from '../analysis/judge';
+  import { judgeMoves, THRESHOLDS } from '../analysis/judge';
   import { finalEvaluation, moveToSan, replay } from '../analysis/position';
   import { nextCard } from '../coach/training';
+  import { triedMove, type Swing } from '../analysis/swings';
+  import { loadBook, type Book } from '../book/book';
+  import { Responder } from '../engine/responder';
   import { Scales } from '../engine/weigh';
   import { app } from '../state/app.svelte';
   import { Explorer } from '../state/explorer.svelte';
+  import { Lookback } from '../state/lookback.svelte';
+  import { strength } from '../state/strength.svelte';
   import { Walk } from '../state/walk.svelte';
   import { findTheory, type Course, type Step } from '../theory/follow';
   import type { Lesson, LessonLine } from '../theory/lessons';
@@ -18,7 +23,9 @@
   import LookingBack from './LookingBack.svelte';
   import SideLine from './SideLine.svelte';
   import Steps from './Steps.svelte';
+  import StrengthPicker from './StrengthPicker.svelte';
   import Verdict from './Verdict.svelte';
+  import WentWrong from './WentWrong.svelte';
 
   interface Props {
     lesson: Lesson;
@@ -75,6 +82,8 @@
   /** The answer is on the board, after a miss or because you asked. */
   let shown = $state(false);
   let missed = $state.raw<{ ply: number; move: Step; free: boolean }[]>([]);
+  /** The moves you tried that gave too much away. */
+  let tries = $state.raw<Swing[]>([]);
   /** The move the engine is looking at. */
   let checking = $state<string | null>(null);
   let failed = $state(false);
@@ -82,10 +91,19 @@
   /** Goes up whenever the board changes course, so answers to older questions are dropped. */
   let run = 0;
   const scales = new Scales();
+  const responder = new Responder();
+  const lookback = new Lookback();
+  /** Names the opening once you're past the lessons. */
+  let book = $state.raw<Book | null>(null);
+  loadBook().then(
+    (loaded) => (book = loaded),
+    () => undefined,
+  );
   onDestroy(() => {
     run += 1;
     clearTimeout(timer);
     scales.stop();
+    responder.stop();
   });
 
   const practisable = $derived(here.lines.filter(({ trap }) => !trap));
@@ -109,8 +127,21 @@
     () => explorer,
   );
   const explorer = new Explorer(() => ({ fen: played.fens[walk.ply]!, you: side, open: done }));
+  const openingName = $derived(free ? (book?.nameOf(played.fens.slice(0, at + 1)) ?? null) : null);
+  /** Shows a jump in the evaluation, with the better move next to it. */
+  function showSwing({ ply, uci, tried }: Swing) {
+    explorer.leave();
+    walk.to(tried ? ply : ply + 1);
+    if (tried) explorer.play(uci);
+  }
   const arrow = $derived.by(() => {
     if (explorer.exploring) return null;
+    const { analysis } = lookback;
+    if (analysis && walk.ply > 0) {
+      const [before, after] = analysis.positions.slice(walk.ply - 1, walk.ply + 1);
+      const slip = judgeMoves([played.moves[walk.ply - 1]!], [before!, after!])[0]!;
+      if (slip.severity) return before!.line[0] ?? null;
+    }
     if (!walk.back) return shown && expected ? expected.uci : null;
     // Back where there was a better move, before or after you made yours.
     if (!news || walk.ply < news.ply || walk.ply > news.ply + 1) return null;
@@ -121,6 +152,7 @@
   function clear() {
     run += 1;
     clearTimeout(timer);
+    lookback.clear();
     walk.toLatest();
     explorer.leave();
     wrong = checking = hint = null;
@@ -134,6 +166,7 @@
     free = false;
     left = news = null;
     missed = [];
+    tries = [];
     answerBack();
   }
   /** Back to the position where you left the line. */
@@ -142,6 +175,7 @@
     clear();
     ({ lesson: here, line, course, at } = left);
     missed = missed.filter(({ ply }) => ply <= at);
+    tries = tries.filter(({ ply }) => ply <= at);
     free = false;
     left = news = null;
   }
@@ -175,11 +209,14 @@
     const asked = run;
     failed = false;
     try {
-      const [move] = await Promise.all([
-        stepFrom(fen),
+      const [uci] = await Promise.all([
+        responder.reply(
+          course.map((move) => move.uci),
+          strength.value,
+        ),
         new Promise((resolve) => setTimeout(resolve, REPLY_MS)),
       ]);
-      const moves = [...course, move];
+      const moves = [...course, { uci, san: moveToSan(fen, uci)! }];
       const theory = await findTheory(here, moves, side);
       if (run !== asked) return;
       const { back, ply } = walk;
@@ -205,7 +242,9 @@
   }
   untrack(answerBack);
 
+  const lookBack = () => void lookback.run(played.moves.slice(0, at).map((move) => move.uci));
   function finish() {
+    lookBack();
     const [target, from] = free && left ? [left.line, left.lesson] : [line, here];
     // Leaving a line on a good move is neither a pass nor a miss.
     if (free && !missed.some((miss) => !miss.free)) return;
@@ -244,6 +283,14 @@
         const theirs = await scales.chanceAfter(position, best.uci);
         const yours = await scales.chanceAfter(position, uci);
         fine = theirs - yours < THRESHOLDS.inaccuracy;
+        if (!fine) {
+          const after = replay([uci], position)!.fens[1]!;
+          const looks = await Promise.all([scales.look(position), scales.look(after)]);
+          const known = tries.some((swing) => swing.ply === at && swing.uci === uci);
+          if (run === asked && !known) {
+            tries = [...tries, triedMove(at, position, uci, [looks[0], looks[1]])];
+          }
+        }
       }
       if (run !== asked) return;
       if (fine) {
@@ -359,6 +406,7 @@
           </select>
         </label>
         {#if here.id !== lesson.id}<span>{here.name}</span>{/if}
+        {#if openingName}<strong>{openingName}</strong>{/if}
         <span class="soft numeric">
           Move {Math.min(Math.floor(at / 2) + 1, Math.ceil(total / 2))} of
           {Math.ceil(total / 2)}
@@ -399,6 +447,7 @@
             : 'You know this line'}
       >
         {#if missed.length > 0}
+          <p>The moves to remember:</p>
           <ul>
             {#each missed as { ply, move } (ply)}
               <li><strong>{label(ply, move)}</strong> {move.note ?? ''}</li>
@@ -438,7 +487,6 @@
           {onnext ? 'Open the lesson' : 'Back to the lesson'}
         </a>
       </div>
-      <EngineLines {explorer} />
     {:else}
       {#key `${fresh ? `after ${fresh.ply}` : at} ${line.id} ${wrong} ${shown} ${checking} ${failed}`}
         <Verdict
@@ -517,6 +565,27 @@
         </dl>
       {/if}
     {/if}
+    {#if done}
+      <WentWrong
+        {lookback}
+        {played}
+        {side}
+        {tries}
+        current={walk.ply}
+        onselect={(ply) => {
+          explorer.leave();
+          walk.to(ply);
+        }}
+        onswing={showSwing}
+        onretry={lookBack}
+      />
+      <EngineLines {explorer} />
+    {:else if free}
+      <details>
+        <summary>Change how strong the board plays ({strength.value})</summary>
+        <StrengthPicker />
+      </details>
+    {/if}
   </div>
 </div>
 
@@ -549,6 +618,12 @@
     border-radius: var(--radius);
     background: var(--raised);
     font-weight: 700;
+  }
+  summary {
+    min-height: 2.75rem;
+    align-content: center;
+    font-weight: 700;
+    cursor: pointer;
   }
   li + li {
     margin-top: 0.5rem;

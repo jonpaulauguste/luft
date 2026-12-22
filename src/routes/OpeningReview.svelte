@@ -74,6 +74,7 @@
       <p>What you missed comes back in ten minutes, the rest after longer and longer breaks.</p>
       <div class="row">
         <button class="button primary" onclick={begin}>Go again</button>
+        <a class="button" href="#/train/free">Practise any opening</a>
         <a class="button" href="#/openings">See your openings</a>
       </div>
     </div>
@@ -81,7 +82,10 @@
     <div class="empty stack">
       <h2>You’re done for now</h2>
       <p>You know every line in your repertoire. They come back after longer and longer breaks.</p>
-      <a class="button" href="#/openings">Add another opening</a>
+      <div class="row">
+        <a class="button primary" href="#/train/free">Practise any opening</a>
+        <a class="button" href="#/openings">Add another opening</a>
+      </div>
     </div>
   {:else}
     <div class="empty stack">
@@ -90,7 +94,10 @@
         Add an opening to your repertoire and its lines come up here, a few each day. Places where
         you leave a lesson in your own games turn up too.
       </p>
-      <a class="button primary" href="#/openings">Choose an opening</a>
+      <div class="row">
+        <a class="button primary" href="#/openings">Choose an opening</a>
+        <a class="button" href="#/train/free">Practise any opening</a>
+      </div>
     </div>
   {/if}
 </div>

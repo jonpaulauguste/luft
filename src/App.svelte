@@ -104,7 +104,21 @@
           <Masters player={route.player ?? 'carlsen'} />
         {/if}
       {:else if route.page === 'train'}
-        {#if route.what === 'openings'}<OpeningReview />{:else}<Train />{/if}
+        {#if route.what === 'openings'}
+          <OpeningReview />
+        {:else if route.what === 'free'}
+          {#await import('./routes/FreePractice.svelte')}
+            <div class="sheet"><p class="soft" role="status">Setting up the board…</p></div>
+          {:then { default: FreePractice }}
+            <FreePractice />
+          {:catch}
+            <div class="sheet">
+              <p class="error" role="alert">Couldn’t load the board. Check your connection.</p>
+            </div>
+          {/await}
+        {:else}
+          <Train />
+        {/if}
       {:else if route.page === 'progress'}
         <Progress />
       {:else if route.page === 'privacy'}

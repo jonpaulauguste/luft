@@ -6,6 +6,8 @@ import type { Evaluation } from '../types';
 export interface MoveAdvice {
   headline: string;
   detail: string;
+  /** The same without the win chance. */
+  reason: string;
   /** The engine's line from before the move, or null if there isn't one to show. */
   betterLine: string | null;
 }
@@ -69,9 +71,11 @@ export const explainMove: MoveCoach = ({ move, fenBefore, fenAfter, before, afte
   const best = moveToSan(fenBefore, before.line[0]);
   if (!move.severity || !best) {
     const isBest = before.line[0] === move.uci;
+    const reason = isBest || !best ? '' : `The best move was ${best}.`;
     return {
       headline: isBest ? `${move.san} is the engine’s first choice` : `${move.san} is fine`,
-      detail: isBest || !best ? '' : `The best move was ${best}.`,
+      detail: reason,
+      reason,
       betterLine: isBest || !best ? null : lineToText(fenBefore, before.line),
     };
   }
@@ -97,11 +101,12 @@ export const explainMove: MoveCoach = ({ move, fenBefore, fenAfter, before, afte
   else if (prize) sentences.push(`${best} wins ${prize}.`);
   else sentences.push(`${best} was stronger.`);
   if (facesMate <= 0 && !loss && reply) sentences.push(`The strongest reply is ${reply}.`);
-  sentences.push(`Win chance fell from ${percent(move.before)} to ${percent(move.after)}.`);
+  const reason = sentences.join(' ');
 
   return {
     headline: `${move.san} is ${NAMES[move.severity]}`,
-    detail: sentences.join(' '),
+    detail: `${reason} Win chance fell from ${percent(move.before)} to ${percent(move.after)}.`,
+    reason,
     betterLine: lineToText(fenBefore, before.line),
   };
 };

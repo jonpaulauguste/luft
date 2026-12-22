@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { endingOf } from '../src/lib/analysis/ending';
 import { replay } from '../src/lib/analysis/position';
 import type { Engine, EngineWorker } from '../src/lib/engine/engine';
+import { positionKey } from '../src/lib/book/key';
+import { Book } from '../src/lib/book/book';
+import { Responder } from '../src/lib/engine/responder';
 import { Opponent, strengthFor } from '../src/lib/engine/opponent';
 import { Scales } from '../src/lib/engine/weigh';
 import { cp, uciMoves } from './helpers';
@@ -56,6 +59,57 @@ describe('the opponent', () => {
     expect(sent).toContain('setoption name UCI_LimitStrength value true');
     expect(sent).toContain('setoption name UCI_Elo value 1500');
     expect(sent).toContain('position startpos moves e2e4');
+    opponent.strength = 1800;
+    await opponent.reply(['e2e4']);
+    expect(sent).toContain('setoption name UCI_Elo value 1800');
+  });
+});
+
+describe('answering any opening', () => {
+  const start = replay([])!.fens[0]!;
+  const book = new Book({
+    games: 4,
+    moves: { [positionKey(start)]: 'e2e4 3 d2d4 1' },
+    names: { [positionKey(replay(uciMoves('e4 c5'))!.fens[2]!)]: 'Sicilian Defence' },
+  });
+  it('chooses book moves as often as strong players do', () => {
+    expect(book.movesIn(start)).toEqual([
+      { uci: 'e2e4', games: 3 },
+      { uci: 'd2d4', games: 1 },
+    ]);
+    expect(book.pick(start, () => 0.7)).toBe('e2e4');
+    expect(book.pick(start, () => 0.8)).toBe('d2d4');
+    expect(book.pick(replay(['e2e4'])!.fens[1]!)).toBeNull();
+  });
+  it('keeps the last name an opening reached', () => {
+    expect(book.nameOf(replay(uciMoves('e4 c5 Nf3 d6'))!.fens)).toBe('Sicilian Defence');
+    expect(book.nameOf(replay(uciMoves('d4'))!.fens)).toBeNull();
+  });
+  it('turns to the engine past the book, or without one', async () => {
+    const asked: [string[], number][] = [];
+    const fake = {
+      strength: 0,
+      reply: (moves: string[]) => {
+        asked.push([moves, fake.strength]);
+        return Promise.resolve('c7c5');
+      },
+      stop: () => undefined,
+    };
+    const engine = fake as unknown as Opponent;
+    const responder = new Responder(
+      () => Promise.resolve(book),
+      () => engine,
+    );
+    expect(['e2e4', 'd2d4']).toContain(await responder.reply([], 1500));
+    expect(asked).toHaveLength(0);
+    expect(await responder.reply(['e2e4'], 1500)).toBe('c7c5');
+    await responder.reply(['e2e4'], 1800);
+    expect(asked.map(([, strength]) => strength)).toEqual([1500, 1800]);
+    const alone = new Responder(
+      () => Promise.reject(new Error('offline')),
+      () => engine,
+    );
+    expect(await alone.reply([], 2000)).toBe('c7c5');
   });
 });
 
