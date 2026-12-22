@@ -344,10 +344,12 @@ test('on a phone the board fills the width and fits above the menu', async ({ br
   ]) {
     await page.goto(`/#/${route}`);
     const board = page.locator('cg-board');
-    // As many whole pixels per square as fit, in the middle.
-    await expect.poll(async () => (await board.boundingBox())?.width, route).toBe(384);
-    const { x, y, height } = (await board.boundingBox())!;
-    expect(x).toBe(3);
+    // Squares are whole screen pixels, so up to a pixel per square is left over, half on each side.
+    await expect
+      .poll(async () => (await board.boundingBox())?.width, route)
+      .toBeGreaterThanOrEqual(384);
+    const { x, y, width, height } = (await board.boundingBox())!;
+    expect(x).toBeCloseTo((390 - width) / 2);
     const pill = (await menu.boundingBox())!;
     expect(y + height, `${route} fits`).toBeLessThanOrEqual(pill.y);
   }
