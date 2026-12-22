@@ -1,4 +1,5 @@
 // Reads the lessons in theory/*.md. A line is written as moves with notes in {braces}.
+// After a |, the line stops being shared theory and follows one real game.
 import { readFile, readdir } from 'node:fs/promises';
 import { Chess } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
@@ -27,6 +28,8 @@ export interface SourceLine {
   name: string;
   trap: boolean;
   moves: SourceMove[];
+  /** How many moves are shared theory. The rest follow one game. */
+  shared: number;
 }
 export interface SourceLesson {
   id: string;
@@ -57,7 +60,13 @@ function readLine(text: string, where: string) {
   const position = Chess.default();
   const moves: SourceMove[] = [];
   const notes: [SourceMove, string][] = [];
+  let shared: number | null = null;
   for (const [token] of text.matchAll(/\{[^}]*\}|[^\s{}]+/g)) {
+    if (token === '|') {
+      if (shared !== null) throw new Error(`${where}: only one game can follow`);
+      shared = moves.length;
+      continue;
+    }
     if (token.startsWith('{')) {
       const last = moves.at(-1);
       if (!last) throw new Error(`${where}: a note comes before the first move`);
@@ -71,7 +80,7 @@ function readLine(text: string, where: string) {
     position.play(move);
     moves.push({ fenBefore, fen: makeFen(position.toSetup()), uci, san: token });
   }
-  return { moves, notes };
+  return { moves, notes, shared: shared ?? moves.length };
 }
 
 export function parseLesson(id: string, text: string): SourceLesson {
@@ -99,6 +108,7 @@ export function parseLesson(id: string, text: string): SourceLesson {
       name: name[0]!.toUpperCase() + name.slice(1),
       trap,
       moves: read.moves,
+      shared: read.shared,
     };
   });
   return {

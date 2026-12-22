@@ -29,7 +29,7 @@
     {/if}
   </div>
 {:else}
-  <div class="bar closed" role="img" aria-label="Evaluation hidden until you answer"></div>
+  <div class="bar closed" role="img" aria-label="Evaluation hidden for now"></div>
 {/if}
 
 <style>
