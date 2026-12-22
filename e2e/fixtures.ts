@@ -56,8 +56,8 @@ export async function connect(page: Page, name = 'Sample') {
 }
 
 /** Fails any test in which the page logs an error, which includes blocked content. */
-export const test = base.extend<{ failOnErrors: void }>({
-  failOnErrors: [
+export const test = base.extend<{ errors: string[] }>({
+  errors: [
     async ({ page }, use) => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
@@ -67,7 +67,7 @@ export const test = base.extend<{ failOnErrors: void }>({
           errors.push(message.text());
         }
       });
-      await use();
+      await use(errors);
       if (errors.length) throw new Error(`The page logged errors:\n${errors.join('\n')}`);
     },
     { auto: true },

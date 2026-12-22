@@ -1,8 +1,10 @@
 <script lang="ts">
   import { parseBackup } from '../lib/db/backup';
   import { app } from '../lib/state/app.svelte';
+  import { sync } from '../lib/state/sync.svelte';
   import { theme, type Theme } from '../lib/state/theme.svelte';
   import { count } from '../lib/ui/format';
+  import SyncPanel from '../lib/ui/SyncPanel.svelte';
 
   const THEMES: [Theme, string][] = [
     ['system', 'Match my device'],
@@ -42,6 +44,8 @@
   }
   async function remove() {
     try {
+      // Otherwise syncing would bring it all straight back.
+      if (sync.stage !== 'off') await sync.signOut();
       await app.removeEverything();
       location.hash = '';
     } catch {
@@ -68,11 +72,13 @@
     </section>
 
     <section class="stack">
+      <h2>Sync</h2>
+      <SyncPanel />
+    </section>
+
+    <section class="stack">
       <h2>Backup</h2>
-      <p>
-        Your games, analysis and practice progress live only in this browser. Save a copy to move
-        them or keep them safe.
-      </p>
+      <p>Save your games, analysis and practice progress to a file, to keep them safe.</p>
       <div class="row">
         <button class="button" onclick={download}>Save a backup</button>
         <label class="button file">
@@ -92,8 +98,10 @@
       </p>
       {#if confirming}
         <p>
-          <strong>This deletes {count(app.games.length, 'game')} and your practice progress</strong> from
-          this browser. Your chess.com account isn’t touched.
+          <strong>This deletes {count(app.games.length, 'game')} and your practice progress</strong>
+          from this browser. Your chess.com account isn’t touched{sync.stage === 'on'
+            ? ', and neither is your synced copy. You’ll be signed out here'
+            : ''}.
         </p>
         <div class="row">
           <button class="button danger" onclick={remove}>Remove everything</button>
@@ -107,7 +115,7 @@
     <section class="stack">
       <h2>About</h2>
       <p>
-        Luft isn’t affiliated with chess.com. Master games come from the
+        Luft isn’t affiliated with chess.com. Theory and master games come from the
         <a href="https://database.lichess.org/#broadcasts" target="_blank" rel="noreferrer">
           Lichess broadcast archive
         </a>

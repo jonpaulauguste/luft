@@ -1,31 +1,32 @@
 <script lang="ts">
   import { app } from './lib/state/app.svelte';
+  import { sync } from './lib/state/sync.svelte';
   import { router } from './lib/state/router.svelte';
   import Nav from './lib/ui/Nav.svelte';
   import Connect from './routes/Connect.svelte';
   import Coach from './routes/Coach.svelte';
   import Games from './routes/Games.svelte';
+  import Lesson from './routes/Lesson.svelte';
+  import MasterGame from './routes/MasterGame.svelte';
+  import Masters from './routes/Masters.svelte';
   import Openings from './routes/Openings.svelte';
   import Review from './routes/Review.svelte';
   import Settings from './routes/Settings.svelte';
   import Train from './routes/Train.svelte';
 
-  void app.start();
+  void app.start(() => sync.start());
 
   const TITLES = {
     coach: 'Coach',
     games: 'Games',
     review: 'Game review',
     openings: 'Openings',
+    masters: 'Masters',
     train: 'Train',
     settings: 'Settings',
   };
   const route = $derived(router.route);
   const section = $derived(route.page === 'review' ? 'games' : route.page);
-  // Picks the colour in app.css. The welcome page uses Coach's.
-  $effect.pre(() => {
-    document.documentElement.dataset.page = app.username ? section : 'coach';
-  });
 </script>
 
 <svelte:head>
@@ -41,7 +42,13 @@
     </p>
   </main>
 {:else if !app.ready}
-  <main class="alone"><p class="soft" role="status">Opening your games…</p></main>
+  <main class="alone">
+    <p class="soft" role="status">
+      {app.blocked
+        ? 'An older version of Luft is open in another tab. Close it to continue.'
+        : 'Opening your games…'}
+    </p>
+  </main>
 {:else if !app.username}
   <main><Connect /></main>
 {:else}
@@ -64,7 +71,21 @@
       {:else if route.page === 'games'}
         <Games />
       {:else if route.page === 'openings'}
-        <Openings />
+        {#if route.lesson}
+          {#key route.lesson}
+            <Lesson id={route.lesson} mode={route.mode} />
+          {/key}
+        {:else}
+          <Openings />
+        {/if}
+      {:else if route.page === 'masters'}
+        {#if route.player && route.game}
+          {#key route.game}
+            <MasterGame player={route.player} id={route.game} />
+          {/key}
+        {:else}
+          <Masters player={route.player ?? 'carlsen'} />
+        {/if}
       {:else if route.page === 'train'}
         <Train />
       {:else}

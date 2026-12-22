@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { app } from '../lib/state/app.svelte';
+  import { sync } from '../lib/state/sync.svelte';
+  import SyncPanel from '../lib/ui/SyncPanel.svelte';
   import Board from '../lib/ui/Board.svelte';
+  import Logo from '../lib/ui/Logo.svelte';
 
   const CASTLED = '5rk1/5ppp/8/8/8/8/5PPP/5RK1 w - - 0 1';
   const WITH_LUFT = '5rk1/5ppp/8/8/8/7P/5PP1/5RK1 b - - 0 1';
@@ -21,11 +24,11 @@
 
 <div class="welcome">
   <div class="stack">
-    <p class="name display">Luft</p>
+    <p><Logo size="large" /></p>
     <h1>See what your own games are trying to teach you</h1>
     <p class="lead">
-      Luft reads your finished chess.com games, finds the mistakes that cost you most, and compares
-      your openings with master play.
+      Luft reads your finished chess.com games, finds the mistakes that cost you most, and teaches
+      you the openings you play.
     </p>
     <form class="stack" onsubmit={submit}>
       <label for="username">Your chess.com username</label>
@@ -50,6 +53,10 @@
         No password needed. Finished games are public, and your analysis stays in this browser.
       </p>
     </form>
+    <details open={sync.stage !== 'off' || sync.problem !== null}>
+      <summary>Already use Luft on another device?</summary>
+      <SyncPanel newDevice />
+    </details>
   </div>
   <figure>
     <div class="corner">
@@ -80,9 +87,6 @@
     min-height: calc(100dvh - 5rem);
     margin: 0 auto;
     padding: 3rem 2rem;
-  }
-  .name {
-    font-size: 2.5rem;
   }
   h1 {
     max-width: 14ch;
@@ -124,6 +128,15 @@
     right: 0;
     bottom: 0;
     width: 200%;
+  }
+  details {
+    max-width: 34rem;
+  }
+  summary {
+    width: fit-content;
+    padding-block: 0.5rem;
+    font-weight: 600;
+    cursor: pointer;
   }
   figcaption {
     max-width: 24rem;

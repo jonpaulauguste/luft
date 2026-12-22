@@ -46,3 +46,17 @@ export function describeScore({ score: { type, value }, line }: Evaluation): str
   if (Math.abs(value) < 30) return 'About equal';
   return `${side} is better by ${(Math.abs(value) / 100).toFixed(1)} pawns`;
 }
+
+const DAY = new Intl.DateTimeFormat(undefined, {
+  ...{ day: 'numeric', month: 'short', year: 'numeric' },
+  timeZone: 'UTC',
+});
+const MONTH = new Intl.DateTimeFormat(undefined, {
+  ...{ month: 'short', year: 'numeric' },
+  timeZone: 'UTC',
+});
+/** A calendar date such as 2024-04-21, or 2024-04 or 2024 if that's all there is. */
+export function formatDay(date: string): string {
+  if (date.length === 4) return date;
+  return (date.length === 7 ? MONTH : DAY).format(Date.parse(date));
+}

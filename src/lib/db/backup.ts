@@ -4,7 +4,8 @@ import { replay } from '../analysis/position';
 const Uci = v.pipe(v.string(), v.regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/));
 const Text = v.pipe(v.string(), v.maxLength(200));
 
-const GameSchema = v.pipe(
+export const UsernameSchema = v.pipe(v.string(), v.regex(/^[a-z0-9_-]{2,30}$/));
+export const GameSchema = v.pipe(
   v.object({
     id: v.pipe(v.string(), v.uuid()),
     url: v.pipe(v.string(), v.startsWith('https://www.chess.com/')),
@@ -24,7 +25,7 @@ const GameSchema = v.pipe(
   v.check((game) => game.moves.length === game.clocks.length && replay(game.moves) !== null),
 );
 
-const AnalysisSchema = v.object({
+export const AnalysisSchema = v.object({
   gameId: v.pipe(v.string(), v.uuid()),
   version: v.number(),
   positions: v.array(
@@ -36,20 +37,20 @@ const AnalysisSchema = v.object({
   ),
 });
 
+export const CardSchema = v.object({
+  id: v.pipe(v.string(), v.maxLength(60)),
+  streak: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  due: v.number(),
+});
+
 const BackupSchema = v.pipe(
   v.object({
     app: v.literal('luft'),
     format: v.literal(1),
-    username: v.pipe(v.string(), v.regex(/^[a-z0-9_-]{2,30}$/)),
+    username: UsernameSchema,
     games: v.array(GameSchema),
     analyses: v.array(AnalysisSchema),
-    cards: v.array(
-      v.object({
-        id: v.pipe(v.string(), v.maxLength(60)),
-        streak: v.pipe(v.number(), v.integer(), v.minValue(0)),
-        due: v.number(),
-      }),
-    ),
+    cards: v.array(CardSchema),
   }),
   v.check((backup) => {
     const moves = new Map(backup.games.map((game) => [game.id, game.moves.length]));

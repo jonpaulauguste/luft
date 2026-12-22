@@ -51,7 +51,7 @@ export const THEME_ADVICE: Record<Theme, ThemeAdvice> = {
   opening: {
     title: 'Start on firmer ground',
     meaning: 'You lost ground within the first ten moves.',
-    habit: 'Check the Openings page for the exact moves where you leave master play.',
+    habit: 'Learn the openings you play on the Openings page, then play them from memory.',
   },
   positional: {
     title: 'Improve your quiet moves',

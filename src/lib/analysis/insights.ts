@@ -1,7 +1,6 @@
 import type { Analysis, Color, Game, TimeClass } from '../types';
-import type { BookMove, MasterBook } from '../book/book';
 import { judgeMoves, type JudgedMove } from './judge';
-import { moveToSan, replay, type Replay } from './position';
+import { replay, type Replay } from './position';
 import { inTimeTrouble, kindOf, phaseOf, type MistakeKind, type Phase } from './tags';
 
 export interface Mistake {
@@ -196,57 +195,6 @@ export function summarizeOpenings(reports: GameReport[]): OpeningSummary[] {
       };
     })
     .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name));
-}
-
-export interface Departure {
-  fen: string;
-  /** The moves that led here in the most recent such game, as text. */
-  path: string;
-  color: Color;
-  played: string;
-  playedUci: string;
-  games: { id: string; ply: number }[];
-  /** Average win chance the move gave away. */
-  loss: number;
-  masters: (BookMove & { san: string })[];
-}
-
-/** The places where you, not your opponent, first left master play. */
-export function findDepartures(reports: GameReport[], book: MasterBook): Departure[] {
-  const found = new Map<string, Departure>();
-  for (const { game, replay: played, moves } of reports) {
-    for (const move of moves) {
-      const fen = played.fens[move.ply]!;
-      const options = book.moves(fen);
-      if (options.length === 0) break;
-      if (options.some((option) => option.uci === move.uci)) continue;
-      if (move.color !== game.color) break;
-      const key = `${fen.split(' ', 4).join(' ')} ${move.uci}`;
-      const known = found.get(key);
-      if (known) {
-        known.loss = (known.loss * known.games.length + move.loss) / (known.games.length + 1);
-        known.games.push({ id: game.id, ply: move.ply });
-      } else {
-        found.set(key, {
-          fen,
-          path: moves
-            .slice(0, move.ply)
-            .map((m) => (m.color === 'white' ? `${m.number}. ${m.san}` : m.san))
-            .join(' '),
-          color: game.color,
-          played: move.san,
-          playedUci: move.uci,
-          games: [{ id: game.id, ply: move.ply }],
-          loss: move.loss,
-          masters: options.slice(0, 3).map((o) => ({ ...o, san: moveToSan(fen, o.uci) ?? o.uci })),
-        });
-      }
-      break;
-    }
-  }
-  return [...found.values()].sort(
-    (a, b) => b.loss * b.games.length - a.loss * a.games.length || b.games.length - a.games.length,
-  );
 }
 
 export const TIME_CLASSES: TimeClass[] = ['rapid', 'blitz', 'bullet', 'daily'];

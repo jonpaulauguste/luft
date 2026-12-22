@@ -8,8 +8,18 @@
     /** Position being shown: 0 is the start, 1 is after the first move. */
     current: number;
     onselect: (position: number) => void;
+    label?: string;
+    /** Marks both players' slips instead of only this colour's. */
+    both?: boolean;
   }
-  const { moves, color, current, onselect }: Props = $props();
+  const {
+    moves,
+    color,
+    current,
+    onselect,
+    label = 'Your win chance',
+    both = false,
+  }: Props = $props();
 
   let width = $state(600);
   const HEIGHT = 140;
@@ -25,7 +35,9 @@
   const y = (value: number) => PAD + (1 - value / 100) * (HEIGHT - 2 * PAD);
   const line = $derived(values.map((value, i) => `${x(i)},${y(value)}`).join(' '));
   const slips = $derived(
-    moves.filter((move) => move.color === color && move.severity && move.severity !== 'inaccuracy'),
+    moves.filter(
+      (move) => (both || move.color === color) && move.severity && move.severity !== 'inaccuracy',
+    ),
   );
 
   let hovered = $state<number | null>(null);
@@ -41,7 +53,7 @@
 
 <figure bind:clientWidth={width}>
   <figcaption>
-    <span>Your win chance</span>
+    <span>{label}</span>
     <span class="numeric">
       <strong>{Math.round(values[shown] ?? 50)}%</strong>
       <span class="soft">
@@ -57,7 +69,7 @@
     {width}
     height={HEIGHT}
     role="img"
-    aria-label="Your win chance over the game, ending at {Math.round(values.at(-1) ?? 50)}%"
+    aria-label="{label} over the game, ending at {Math.round(values.at(-1) ?? 50)}%"
     onpointermove={(event) => (hovered = nearest(event))}
     onpointerleave={() => (hovered = null)}
     onclick={(event) => onselect(nearest(event))}
@@ -69,7 +81,7 @@
     <polygon class="area" points="{x(0)},{y(0)} {line} {x(values.length - 1)},{y(0)}" />
     <polyline class="curve" points={line} />
     {#each slips as move (move.ply)}
-      <circle class={move.severity} cx={x(move.ply + 1)} cy={y(move.after)} r="5" />
+      <circle class={move.severity} cx={x(move.ply + 1)} cy={y(values[move.ply + 1]!)} r="5" />
     {/each}
     <line class="cursor" x1={x(shown)} x2={x(shown)} y1={PAD} y2={HEIGHT - PAD} />
   </svg>

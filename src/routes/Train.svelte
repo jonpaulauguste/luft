@@ -13,7 +13,6 @@
   import AnalysisBoard from '../lib/ui/AnalysisBoard.svelte';
   import EngineLines from '../lib/ui/EngineLines.svelte';
   import { capitalize, count, formatDate } from '../lib/ui/format';
-  import MoveInput from '../lib/ui/MoveInput.svelte';
   import NoneChosen from '../lib/ui/NoneChosen.svelte';
   import Progress from '../lib/ui/Progress.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
@@ -217,7 +216,7 @@
     <NoneChosen />
   {:else if !current || !report || !fen || !evaluation}
     <div class="empty stack">
-      {#if app.cards.size > 0}
+      {#if [...app.cards.keys()].some((id) => !id.startsWith('line:'))}
         <h2>You’re done for now</h2>
         <p>Positions come back after longer and longer breaks as you solve them.</p>
       {:else}
@@ -296,21 +295,7 @@
             </a>
           </div>
           <EngineLines {explorer} />
-          <MoveInput
-            fen={explorer.fen}
-            label="Keep playing on the board, or type a move"
-            button="Try move"
-            onmove={(uci) => explorer.play(uci)}
-          />
         {:else}
-          <MoveInput
-            {fen}
-            label="Move it on the board, or type it"
-            button="Check move"
-            primary
-            disabled={checking}
-            onmove={judge}
-          />
           <button class="button show" onclick={show} disabled={checking}>Show the answer</button>
         {/if}
       </div>

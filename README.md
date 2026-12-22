@@ -9,21 +9,23 @@ Enter your chess.com username and Luft will:
   opponents in the same games.
 - **Games**: walk you through each game, with the better move at every mistake. Play your own moves
   from any position, with an evaluation bar and the engine's three best lines alongside.
-- **Openings**: show where you leave master play, what masters choose there, and whether it matters.
+- **Openings**: teach you 20 popular openings, 10, 15 or 20 moves deep. Learn a line with the idea
+  behind its key moves, then play it from memory. It also shows where your own games leave the line.
+- **Masters**: replay tournament games by 12 of the world's best players, and try your own moves.
 - **Train**: turn your mistakes into exercises that come back after longer and longer breaks.
 
 Choose which speeds count (rapid, blitz, bullet, daily) at the top of any page. The choice applies
 everywhere, and the speeds you pick are analyzed first.
 
-There's no account or password. Games and analysis are stored in your browser, and the only thing
-sent anywhere is your username, to chess.com's public API.
+Everything is stored in your browser, and your username goes to chess.com's public API. Signing in is
+optional: it keeps your devices in step through a private Supabase database.
 
 ## Run it
 
 You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```bash
-npm install
+npm ci
 npm run build
 npm run preview
 ```
@@ -40,29 +42,30 @@ app meanwhile, and closing it loses at most the game in progress.
 | `src/lib/chesscom` | Reads and checks games from chess.com                                   |
 | `src/lib/engine`   | Runs Stockfish: several workers for analysis, one for the live bar      |
 | `src/lib/analysis` | Judges moves and finds patterns. Plain functions with no browser needed |
-| `src/lib/book`     | Looks up master moves by position                                       |
+| `src/lib/theory`   | Opening lessons, practice, and matching them to your games              |
+| `src/lib/masters`  | Grandmaster games and their filters                                     |
+| `src/lib/sync`     | Exchanges changes with the sync server. Loaded only when used           |
 | `src/lib/coach`    | Puts findings into words. `MoveCoach` is where AI could plug in later   |
 | `src/lib/db`       | Browser storage and backups                                             |
-| `src/lib/state`    | App state, sync and the analysis queue                                  |
-| `server`           | Forwards two chess.com endpoints from the local server                  |
-| `scripts`          | Builds the master book, copies the engine, measures engine speed        |
+| `src/lib/state`    | App state and the analysis queue                                        |
+| `server`, `api`    | Forward two chess.com endpoints, locally and on Vercel                  |
+| `theory`           | The lessons as written, one file per opening                            |
+| `supabase`         | The sync database's table and access rules                              |
+| `scripts`          | Build the game and lesson data, copy the engine, measure its speed      |
 
 Mistakes are measured in _win chance lost_, using the curve Lichess fitted to real games: 5 points
 is an inaccuracy, 10 a mistake and 15 a blunder. [docs/engine-budget.md](docs/engine-budget.md)
 explains how deeply positions are searched and how far to trust the result.
 
-### Master book
+### Lessons and master games
 
-`public/book/masters.json` covers the first 15 moves of 88,470 tournament games from 2019 to 2026
-between players rated 2400 or higher. Computer
-matches and online events are filtered out, as are blitz and bullet where they can be recognized.
-To refresh it (about 1 GB of downloads the first time):
+Both come from tournament games between players rated 2400 or higher, 2019 to 2026. Computer matches
+and online events are filtered out, as are blitz and bullet where they can be recognized.
 
-```bash
-npm run book
-```
-
-Delete the newest file in `.cache/book` first if it was fetched before its month ended.
+Lessons are written in `theory/*.md`: moves, with explanations in `{braces}`. `npm run theory` turns
+them into `public/theory`, adding how often each move was chosen, and refuses a move that fewer than
+five games contain. `npm run theory:check` has Stockfish look for moves that lose too much. The
+explanations were written for Luft, not by grandmasters.
 
 ## Checks
 
@@ -72,10 +75,20 @@ npm run lint && npm run check && npm test && npm run e2e
 
 ## Hosting it
 
-The build in `dist` is static, but games are fetched through `/api/chesscom`, because chess.com
-turned some direct browser requests away in testing. `npm run preview` provides that route; another
-host needs a small function doing what `server/chesscom-relay.ts` does. Anyone who can open a hosted
-copy must also be able to get its source code, under the licence below.
+Vercel builds every push: `main` goes to the main address, other branches get a preview. Both open
+only with the owner's Vercel login. `api/chesscom.ts` is the hosted version of the chess.com relay.
+Anyone who can open a hosted copy must also be able to get its source code, under the licence below.
+
+### Sync
+
+`.env` holds the Supabase address and its publishable key, which are public by design. The rules in
+`supabase/migrations` do the protecting: you can only reach your own records, and once one account is
+confirmed the database refuses any other. To use your own project, run the migration there and change
+`.env`. In Supabase, set **Authentication → URL Configuration → Site URL** to the address of your copy,
+so links in emails lead back to it.
+
+Changes are saved on the device first and sent afterwards. If two devices changed the same thing, the
+newer change wins.
 
 ## Licence and credits
 
@@ -87,5 +100,5 @@ chess.com.
 - Board and rules: [chessground](https://github.com/lichess-org/chessground) and
   [chessops](https://github.com/niklasf/chessops), GPL-3.0-or-later
 - Master games: [Lichess broadcast archive](https://database.lichess.org/#broadcasts),
-  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `public/book/masters.json` is
-  derived from it and shared under the same licence.
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `public/masters` and
+  `public/theory` are derived from it and shared under the same licence.

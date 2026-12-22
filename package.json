@@ -1,6 +1,6 @@
 {
   "name": "luft",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "A personal chess coach that learns from your own games.",
   "license": "GPL-3.0-or-later",
@@ -20,12 +20,16 @@
     "e2e": "playwright test",
     "size": "node scripts/check-size.mjs",
     "bench": "node scripts/bench-engine.mjs",
-    "book": "node --experimental-strip-types scripts/build-book.ts"
+    "games": "node --experimental-strip-types scripts/build-games.ts",
+    "theory": "node --experimental-strip-types scripts/build-theory.ts",
+    "theory:check": "node --experimental-strip-types scripts/check-theory.ts"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "5.3.1",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@lichess-org/chessground": "10.1.1",
+    "@supabase/auth-js": "2.121.0",
+    "@supabase/postgrest-js": "2.121.0",
     "chessops": "0.15.2",
     "idb": "8.0.4",
     "valibot": "1.6.0"

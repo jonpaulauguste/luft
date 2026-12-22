@@ -1,13 +1,15 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import type { Plugin } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { chessComRelay } from './server/chesscom-relay.ts';
+
+const { VITE_SUPABASE_URL } = loadEnv('production', import.meta.dirname);
 
 const CSP = [
   "default-src 'none'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "worker-src 'self'",
-  "connect-src 'self'",
+  `connect-src 'self' ${VITE_SUPABASE_URL}`,
   "style-src 'self'",
   "img-src 'self' data:",
   "font-src 'self'",

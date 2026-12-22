@@ -9,7 +9,7 @@
   import type { Badge } from '../lib/ui/badges';
   import EngineLines from '../lib/ui/EngineLines.svelte';
   import { capitalize, describeResult, formatDate } from '../lib/ui/format';
-  import MoveInput from '../lib/ui/MoveInput.svelte';
+  import MoveList from '../lib/ui/MoveList.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import Verdict from '../lib/ui/Verdict.svelte';
   import WinGraph from '../lib/ui/WinGraph.svelte';
@@ -88,13 +88,6 @@
     const best = move?.severity ? analysis?.positions[at - 1]?.line[0] : undefined;
     return best ? [{ uci: best, brush: 'green' as const }] : [];
   });
-  const rows = $derived.by(() => {
-    const moves = played?.moves ?? [];
-    return Array.from({ length: Math.ceil(moves.length / 2) }, (_, i) => ({
-      number: i + 1,
-      plies: [i * 2, i * 2 + 1].filter((ply) => ply < moves.length),
-    }));
-  });
 
   function go(to: number) {
     backToGame();
@@ -127,14 +120,6 @@
     event.preventDefault();
     act();
   }
-
-  let list = $state<HTMLElement>();
-  $effect(() => {
-    const button = list?.querySelector<HTMLElement>(`[data-position="${at}"]`);
-    if (!list || !button) return;
-    // Scroll only the list. scrollIntoView would move the whole page on a phone.
-    list.scrollTop = button.offsetTop - list.clientHeight / 2;
-  });
 </script>
 
 <svelte:window {onkeydown} />
@@ -252,35 +237,11 @@
         <WinGraph moves={report.moves} color={game.color} current={at} onselect={go} />
       {/if}
 
-      <ol class="moves" bind:this={list} aria-label="Moves">
-        {#each rows as row (row.number)}
-          <li>
-            <span class="soft numeric">{row.number}.</span>
-            {#each row.plies as ply (ply)}
-              {const judged = $derived(report?.moves[ply])}
-              <button
-                data-position={ply + 1}
-                aria-current={at === ply + 1 && !away ? 'step' : undefined}
-                onclick={() => go(ply + 1)}
-              >
-                {played.moves[ply]!.san}{#if judged?.severity}<span class={judged.severity}>
-                    {{ blunder: '??', mistake: '?', inaccuracy: '?!' }[judged.severity]}<span
-                      class="visually-hidden"
-                    >
-                      {judged.severity}
-                    </span>
-                  </span>{/if}
-              </button>
-            {/each}
-          </li>
-        {/each}
-      </ol>
-
-      <MoveInput
-        fen={explorer.fen}
-        label="Or type a move to try"
-        button="Try move"
-        onmove={(uci) => explorer.play(uci)}
+      <MoveList
+        moves={played.moves}
+        at={away ? null : at}
+        severities={report?.moves.map((judged) => judged.severity)}
+        onselect={go}
       />
     </div>
   </div>
@@ -319,42 +280,6 @@
   }
   .inset {
     background: var(--sheet);
-  }
-  .moves {
-    position: relative;
-    max-height: 18rem;
-    overflow-y: auto;
-    padding: 0.5rem;
-    border-radius: 1rem;
-    background: var(--sunken);
-  }
-  .moves li {
-    display: grid;
-    grid-template-columns: 2.5rem 1fr 1fr;
-    align-items: center;
-  }
-  .moves button {
-    min-height: 2rem;
-    padding: 0.15rem 0.6rem;
-    border: 0;
-    border-radius: 0.5rem;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-  }
-  .moves button:hover {
-    background: var(--line);
-  }
-  .moves button[aria-current] {
-    background: var(--luft);
-    color: var(--on-luft);
-    font-weight: 700;
-  }
-  .moves button[aria-current] span {
-    color: inherit;
-  }
-  .moves button span {
-    font-weight: 700;
   }
   @media (max-width: 1000px) {
     .layout {

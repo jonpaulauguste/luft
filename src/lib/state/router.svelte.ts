@@ -1,15 +1,24 @@
+import { PLAYERS, type PlayerId } from '../masters/players';
+
 export type Route =
-  | { page: 'coach' | 'games' | 'openings' | 'train' | 'settings' }
-  | { page: 'review'; id: string; ply: number | null };
+  | { page: 'coach' | 'games' | 'train' | 'settings' }
+  | { page: 'review'; id: string; ply: number | null }
+  | { page: 'openings'; lesson: string | null; mode: 'learn' | 'play' }
+  | { page: 'masters'; player: PlayerId | null; game: string | null };
 
 export function parseHash(hash: string): Route {
-  const [page, id, ply] = hash.replace(/^#\/?/, '').split('/');
+  const [page, id, extra] = hash.replace(/^#\/?/, '').split('/');
   if (page === 'games' && id) {
-    return { page: 'review', id, ply: /^\d+$/.test(ply ?? '') ? Number(ply) : null };
+    return { page: 'review', id, ply: /^\d+$/.test(extra ?? '') ? Number(extra) : null };
   }
-  if (page === 'games' || page === 'openings' || page === 'train' || page === 'settings') {
-    return { page };
+  if (page === 'openings') {
+    return { page, lesson: id || null, mode: extra === 'play' ? 'play' : 'learn' };
   }
+  if (page === 'masters') {
+    const player = PLAYERS.find((known) => known.id === id)?.id ?? null;
+    return { page, player, game: (player && extra) || null };
+  }
+  if (page === 'games' || page === 'train' || page === 'settings') return { page };
   return { page: 'coach' };
 }
 
