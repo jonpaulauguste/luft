@@ -3,7 +3,7 @@
   import { judgeMoves, THRESHOLDS } from '../analysis/judge';
   import { finalEvaluation, moveToSan, replay } from '../analysis/position';
   import { nextCard } from '../coach/training';
-  import { triedMove, type Swing } from '../analysis/swings';
+  import { adviceOn, triedMove, type Swing } from '../analysis/swings';
   import { loadBook, type Book } from '../book/book';
   import { Responder } from '../engine/responder';
   import { Scales } from '../engine/weigh';
@@ -129,11 +129,18 @@
   const explorer = new Explorer(() => ({ fen: played.fens[walk.ply]!, you: side, open: done }));
   const openingName = $derived(free ? (book?.nameOf(played.fens.slice(0, at + 1)) ?? null) : null);
   /** Shows a jump in the evaluation, with the better move next to it. */
+  let boardArea = $state<HTMLElement>();
   function showSwing({ ply, uci, tried }: Swing) {
     explorer.leave();
     walk.to(tried ? ply : ply + 1);
     if (tried) explorer.play(uci);
+    boardArea?.scrollIntoView({ block: 'nearest' });
   }
+  const advice = $derived(
+    lookback.analysis && walk.ply > 0
+      ? adviceOn(played, lookback.analysis, side, walk.ply - 1)
+      : null,
+  );
   const arrow = $derived.by(() => {
     if (explorer.exploring) return null;
     const { analysis } = lookback;
@@ -368,7 +375,7 @@
 {/snippet}
 
 <div class="layout">
-  <div class="board">
+  <div class="board" bind:this={boardArea}>
     <AnalysisBoard
       {explorer}
       orientation={side}
@@ -427,6 +434,7 @@
 
     {#if done && explorer.exploring}
       <SideLine {explorer} home="the end of the line" onleave={toLatest} />
+      <EngineLines {explorer} />
     {:else if walk.back}
       <LookingBack
         after={walk.ply > 0 ? label(walk.ply - 1) : undefined}
@@ -434,8 +442,13 @@
         onleave={toLatest}
       >
         {#if walk.ply > 0 && course[walk.ply - 1]!.note}<p>{course[walk.ply - 1]!.note}</p>{/if}
-        {#if walk.ply - 1 === news?.ply}{@render better(news.choice)}{/if}
+        {#if advice}
+          <p><strong>{advice.headline}.</strong> {advice.detail}</p>
+        {:else if walk.ply - 1 === news?.ply}
+          {@render better(news.choice)}
+        {/if}
       </LookingBack>
+      {#if done}<EngineLines {explorer} />{/if}
     {:else if done}
       <Verdict
         kind={missed.length === 0 ? 'best' : null}
@@ -465,6 +478,7 @@
           <p>It comes back in a while, to check it stuck.</p>
         {/if}
       </Verdict>
+      <EngineLines {explorer} />
       <div class="row">
         <button class="button primary" onclick={onnext ?? another}>
           {onnext ? 'Next' : 'Next line'}
@@ -579,7 +593,6 @@
         onswing={showSwing}
         onretry={lookBack}
       />
-      <EngineLines {explorer} />
     {:else if free}
       <details>
         <summary>Change how strong the board plays ({strength.value})</summary>

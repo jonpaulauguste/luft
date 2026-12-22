@@ -1,4 +1,4 @@
-import { explainMove } from '../coach/review';
+import { explainMove, type MoveAdvice } from '../coach/review';
 import type { Analysis, Color, Evaluation } from '../types';
 import { judgeMoves, THRESHOLDS, type JudgedMove, type Severity } from './judge';
 import { replay, type Replay } from './position';
@@ -57,6 +57,24 @@ export function swingsIn(played: Replay, analysis: Analysis, you: Color, start =
       const looks: Moment['looks'] = [positions[ply]!, positions[ply + 1]!];
       return describe({ move, ply, fens, looks, you, tried: false });
     });
+}
+
+/** What to say about any move that was looked back at. */
+export function adviceOn(
+  played: Replay,
+  { positions }: Analysis,
+  you: Color,
+  ply: number,
+): MoveAdvice & { severity: Severity | null; best: boolean } {
+  const [before, after] = [positions[ply]!, positions[ply + 1]!];
+  const [fenBefore, fenAfter] = [played.fens[ply]!, played.fens[ply + 1]!];
+  const move = judgeMoves([played.moves[ply]!], [before, after])[0]!;
+  const yours = move.color === you;
+  return {
+    ...explainMove({ move, fenBefore, fenAfter, before, after, yours }),
+    severity: move.severity,
+    best: before.line[0] === move.uci,
+  };
 }
 
 /** A move you tried in practice that had to be taken back. */
