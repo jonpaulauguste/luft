@@ -272,6 +272,13 @@ select {
   outline: 3px solid var(--on-page);
   outline-offset: 3px;
 }
+/* The board stays in view while you scroll through what's next to it. */
+@media (min-width: 1001px) {
+  .layout > .board {
+    position: sticky;
+    top: 1rem;
+  }
+}
 .empty {
   max-width: 34rem;
   padding: 1.5rem 0;

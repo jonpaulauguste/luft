@@ -3,6 +3,7 @@
   import { endingOf, type Ending } from '../analysis/ending';
   import { judgeMoves } from '../analysis/judge';
   import { moveToSan, replay } from '../analysis/position';
+  import { adviceOn } from '../analysis/swings';
   import { loadBook, type Book } from '../book/book';
   import { STRENGTH } from '../engine/opponent';
   import { Responder } from '../engine/responder';
@@ -83,6 +84,14 @@
     if (phase !== 'over' || explorer.exploring || !slip?.severity) return null;
     return lookback.analysis!.positions[at - 1]!.line[0] ?? null;
   });
+
+  /** About the move that led to the position on the board, while you look back at the game. */
+  const advice = $derived(
+    phase === 'over' && lookback.analysis && at > 0 && at < moves.length
+      ? adviceOn(played, lookback.analysis, side, at - 1)
+      : null,
+  );
+  let boardArea = $state<HTMLElement>();
 
   const name = $derived(book?.nameOf(played.fens) ?? null);
   const lesson = $derived(lessonsIn(played.fens).at(-1));
@@ -203,7 +212,7 @@
 <svelte:window {onkeydown} />
 
 <div class="layout">
-  <div class="board">
+  <div class="board" bind:this={boardArea}>
     <AnalysisBoard
       {explorer}
       orientation={side}
@@ -313,6 +322,13 @@
         </details>
       {:else if explorer.exploring}
         <SideLine {explorer} home="the game" onleave={() => explorer.leave()} />
+      {:else if advice}
+        <Verdict kind={advice.severity ?? (advice.best ? 'best' : 'good')} title={advice.headline}>
+          {#if advice.detail}<p>{advice.detail}</p>{/if}
+          {#if advice.betterLine}
+            <p><strong>Best line:</strong> <span class="numeric">{advice.betterLine}</span></p>
+          {/if}
+        </Verdict>
       {:else}
         <Verdict
           kind={ending?.winner === side ? 'best' : null}
@@ -336,6 +352,7 @@
         </Verdict>
       {/if}
       {#if phase === 'over'}
+        <EngineLines {explorer} />
         <div class="row">
           <button class="button primary" onclick={setUp}>Play again</button>
           {#if at < moves.length && !explorer.exploring}
@@ -354,10 +371,12 @@
           from={start.length}
           current={at}
           onselect={go}
-          onswing={({ ply }) => go(ply + 1)}
+          onswing={({ ply }) => {
+            go(ply + 1);
+            boardArea?.scrollIntoView({ block: 'nearest' });
+          }}
           onretry={lookBack}
         />
-        <EngineLines {explorer} />
       {/if}
       <MoveList
         moves={played.moves}

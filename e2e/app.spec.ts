@@ -274,6 +274,13 @@ test('free play names what you play, answers it and shows where it went wrong', 
   await expect(slip).toBeVisible({ timeout: 60_000 });
   await slip.click();
   await expect(board(page)).toHaveAccessibleName(/ b KQkq /);
+  await expect(page.getByRole('heading', { name: /^Ba6 is a (blunder|mistake)$/ })).toBeVisible();
+  // The best moves come before the list of mistakes, and the board stays put while you scroll.
+  const best = page.getByRole('heading', { name: 'Best moves here' });
+  const wrong = page.getByRole('heading', { name: 'Where you went wrong' });
+  expect((await best.boundingBox())!.y).toBeLessThan((await wrong.boundingBox())!.y);
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator('.sheet cg-board')).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Play on from this position' }).click();
   await expect(moves).toHaveCount(4, { timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Your move as White' })).toBeVisible();
