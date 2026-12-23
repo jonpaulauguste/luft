@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { connect, expect, serveGames, test } from './fixtures';
+import { connect, expect, serveGames, test, GAMES } from './fixtures';
 
 test.beforeEach(({ page }) => serveGames(page));
 
@@ -795,3 +795,16 @@ for (const scheme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test('checking for new games says what it found', async ({ page }) => {
+  await serveGames(page, GAMES.slice(0, 2));
+  await connect(page);
+  await page.getByRole('link', { name: 'Games' }).first().click();
+  const check = page.getByRole('button', { name: 'Check for new games' });
+  await check.click();
+  await expect(page.getByText('No new games yet.')).toBeVisible();
+  await serveGames(page);
+  await check.click();
+  await expect(page.getByText('1 new game added.')).toBeVisible();
+  await expect(page.getByText('opponent-3')).toBeVisible();
+});

@@ -6,7 +6,7 @@ interface GameSpec {
   result: string;
 }
 
-const GAMES = [
+export const GAMES = [
   { sans: ['e4', 'e5', 'Qh5', 'Ke7', 'Qxe5#'], color: 'black', result: 'checkmated' },
   { sans: ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7#'], color: 'black', result: 'checkmated' },
   {

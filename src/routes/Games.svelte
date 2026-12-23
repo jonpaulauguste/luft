@@ -1,12 +1,16 @@
 <script lang="ts">
   import { app } from '../lib/state/app.svelte';
   import type { Game, Result } from '../lib/types';
-  import { capitalize, count, formatDate, RESULT_TEXT } from '../lib/ui/format';
+  import { capitalize, count, formatDate, formatDateTime, RESULT_TEXT } from '../lib/ui/format';
   import NoneChosen from '../lib/ui/NoneChosen.svelte';
   import Progress from '../lib/ui/Progress.svelte';
+  import { speeds } from '../lib/state/speeds.svelte';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
 
   let result = $state<Result | 'all'>('all');
+  /** Whether you asked for the last check, rather than Luft making it on opening. */
+  let asked = $state(false);
+  const hidden = $derived(app.found?.filter((game) => !speeds.includes(game)).length ?? 0);
   const STEP = 100;
   let limit = $state(STEP);
   const matching = $derived(
@@ -25,7 +29,12 @@
     ].filter(Boolean);
     return parts.join(', ') || 'No big mistakes';
   }
+  async function check() {
+    asked = true;
+    await app.refresh();
+  }
   async function more() {
+    asked = false;
     limit += STEP;
     if (matching.length < limit && !app.reachedStart) await app.loadOlder();
   }
@@ -34,7 +43,7 @@
 <header class="page-head">
   <div class="head-row">
     <h1>Your games</h1>
-    <button class="button" disabled={app.syncing} onclick={() => app.refresh()}>
+    <button class="button" disabled={app.syncing} onclick={check}>
       {app.syncing ? 'Checking chess.com…' : 'Check for new games'}
     </button>
   </div>
@@ -43,13 +52,28 @@
 
 <div class="sheet">
   {#if app.syncError}<p class="error" role="alert">{app.syncError}</p>{/if}
+  <div role="status">
+    {#if asked && app.found && app.games.length > 0}
+      <p class="checked">
+        {#if app.found.length > 0}
+          <strong>{count(app.found.length, 'new game')} added.</strong>
+          {#if hidden > 0}{hidden} hidden by the speeds chosen above.{/if}
+        {:else}
+          <strong>No new games yet.</strong> The latest one from chess.com ended {formatDateTime(
+            app.games[0]!.endTime,
+          )}. chess.com can take 12 hours or more to share a finished game.
+        {/if}
+      </p>
+    {/if}
+  </div>
   <Progress />
 
   {#if app.games.length === 0}
     <div class="empty stack">
       <h2>No standard games found for {app.username}</h2>
       <p>
-        Luft reads finished games with normal chess rules. New ones can take 12 hours to show up.
+        Luft reads finished games with normal chess rules. New ones can take 12 hours or more to
+        show up.
       </p>
     </div>
   {:else if app.chosenGames.length === 0}
@@ -91,6 +115,10 @@
 </div>
 
 <style>
+  .checked {
+    max-width: 65ch;
+    margin-bottom: 1.25rem;
+  }
   .filters {
     gap: 1.5rem;
     margin-bottom: 1rem;
