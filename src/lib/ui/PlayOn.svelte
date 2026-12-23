@@ -5,7 +5,6 @@
   import { moveToSan, replay } from '../analysis/position';
   import { adviceOn } from '../analysis/swings';
   import { loadBook, type Book } from '../book/book';
-  import { STRENGTH } from '../engine/opponent';
   import { Responder } from '../engine/responder';
   import { app } from '../state/app.svelte';
   import { Explorer } from '../state/explorer.svelte';
@@ -265,11 +264,10 @@
       <StrengthPicker />
       <p class="soft">
         {#if rating}
-          Your latest chess.com rating is {rating}{rating < STRENGTH.min
-            ? `, and ${STRENGTH.min} is as low as the engine goes`
-            : ''}. The two scales aren’t the same, so adjust it as you go.
+          Your latest chess.com rating is {rating}. The two scales aren’t the same, and this
+          opponent can feel tougher, so try a few hundred lower if you keep losing.
         {:else}
-          This isn’t the same scale as chess.com’s, so adjust it as you go.
+          This isn’t the same scale as chess.com’s. Go lower if you keep losing.
         {/if}
       </p>
       <div class="row">

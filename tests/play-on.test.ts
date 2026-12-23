@@ -5,9 +5,10 @@ import type { Engine, EngineWorker } from '../src/lib/engine/engine';
 import { positionKey } from '../src/lib/book/key';
 import { Book } from '../src/lib/book/book';
 import { Responder } from '../src/lib/engine/responder';
+import { pickCasually, spreadFor } from '../src/lib/engine/casual';
 import { Opponent, strengthFor } from '../src/lib/engine/opponent';
 import { Scales } from '../src/lib/engine/weigh';
-import { cp, uciMoves } from './helpers';
+import { cp, nodeWorker, uciMoves } from './helpers';
 
 describe('how a game ends', () => {
   const after = (sans: string) => endingOf(replay(uciMoves(sans))!);
@@ -32,10 +33,11 @@ describe('how a game ends', () => {
 
 describe('the opponent', () => {
   it('starts from your rating, within what the engine can do', () => {
-    expect(strengthFor(1047)).toBe(1320);
+    expect(strengthFor(1047)).toBe(1050);
+    expect(strengthFor(250)).toBe(400);
     expect(strengthFor(1836)).toBe(1840);
     expect(strengthFor(4000)).toBe(3190);
-    expect(strengthFor(undefined)).toBe(1320);
+    expect(strengthFor(undefined)).toBe(1000);
   });
   it('limits its strength and answers from the moves played', async () => {
     const sent: string[] = [];
@@ -63,6 +65,40 @@ describe('the opponent', () => {
     await opponent.reply(['e2e4']);
     expect(sent).toContain('setoption name UCI_Elo value 1800');
   });
+});
+
+describe('easier opponents', () => {
+  const options = [
+    { uci: 'e2e4', score: 40 },
+    { uci: 'a2a3', score: 0 },
+    { uci: 'g2g4', score: -160 },
+  ];
+  /** How often the best move is chosen, over evenly spread draws. */
+  const bestShare = (strength: number) => {
+    const draws = Array.from({ length: 200 }, (_, i) => (i + 0.5) / 200);
+    const picks = draws.map((draw) => pickCasually(options, spreadFor(strength), () => draw));
+    return picks.filter((uci) => uci === 'e2e4').length / picks.length;
+  };
+  it('finds the best move less often the weaker it is', () => {
+    const shares = [400, 700, 1000, 1310].map(bestShare);
+    expect(shares).toEqual([...shares].sort((a, b) => a - b));
+    expect(new Set(shares).size).toBe(4);
+  });
+  it('still sees a mate, and copes when every move loses', () => {
+    const mate = [...options, { uci: 'd1h5', score: Infinity }];
+    expect(pickCasually(mate, spreadFor(400), () => 0.5)).toBe('d1h5');
+    const lost = [{ uci: 'e1d1', score: -Infinity }];
+    expect(pickCasually(lost, spreadFor(400), () => 0.99)).toBe('e1d1');
+  });
+  it('plays legal moves with the real engine, above and below its own limit', async () => {
+    const opponent = new Opponent(400, nodeWorker);
+    const moves = uciMoves('e4 e5 Nf3');
+    for (const strength of [400, 2000, 900]) {
+      opponent.strength = strength;
+      expect(replay([...moves, await opponent.reply(moves)])).not.toBeNull();
+    }
+    opponent.stop();
+  }, 30_000);
 });
 
 describe('answering any opening', () => {

@@ -46,19 +46,19 @@ export const cp = (value: number, line: string[] = [], nodes = 1): Evaluation =>
 });
 
 /** The same Stockfish build the browser runs, started under Node. */
-export function nodeEngine(): Engine {
+export function nodeWorker(): EngineWorker {
   const path = createRequire(import.meta.url).resolve('stockfish/bin/stockfish-19-lite-single.js');
-  return new Engine(() => {
-    const child = spawn(process.execPath, [path], { stdio: ['pipe', 'pipe', 'ignore'] });
-    const worker: EngineWorker = {
-      onmessage: null,
-      onerror: null,
-      postMessage: (text: string) => void child.stdin.write(`${text}\n`),
-      terminate: () => void child.kill(),
-    };
-    createInterface({ input: child.stdout }).on('line', (data) =>
-      worker.onmessage?.call(worker as Worker, { data } as MessageEvent),
-    );
-    return worker;
-  });
+  const child = spawn(process.execPath, [path], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const worker: EngineWorker = {
+    onmessage: null,
+    onerror: null,
+    postMessage: (text: string) => void child.stdin.write(`${text}\n`),
+    terminate: () => void child.kill(),
+  };
+  createInterface({ input: child.stdout }).on('line', (data) =>
+    worker.onmessage?.call(worker as Worker, { data } as MessageEvent),
+  );
+  return worker;
 }
+
+export const nodeEngine = () => new Engine(nodeWorker);
