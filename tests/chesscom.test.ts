@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchMonths, normalizeUsername } from '../src/lib/chesscom/client';
 import { convertGame, openingName } from '../src/lib/chesscom/convert';
-import { fetchNewer, fetchOlder } from '../src/lib/chesscom/sync';
+import { fetchNewer, fetchOlder, newerThan } from '../src/lib/chesscom/sync';
 
 const at = (date: string) => Date.parse(`${date}T12:00:00Z`) / 1000;
 let serial = 0;
@@ -126,6 +126,10 @@ describe('syncing', () => {
     const games = await fetchNewer('sample', at('2026-01-03'));
     expect(games.map((g) => g.endTime)).toEqual([at('2026-02-02'), at('2026-01-20')]);
     expect(mock).toHaveBeenCalledTimes(3);
+  });
+  it('looks back a few days for games that arrive late, but never past the oldest', () => {
+    expect(newerThan(at('2026-02-10'), at('2026-01-01'))).toBe(at('2026-02-07'));
+    expect(newerThan(at('2026-02-10'), at('2026-02-09'))).toBe(at('2026-02-09'));
   });
   it('stops after one page and carries on from there', async () => {
     const many = Array.from({ length: 130 }, (_, i) =>

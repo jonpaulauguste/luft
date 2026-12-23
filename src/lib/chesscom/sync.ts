@@ -18,6 +18,14 @@ async function loadMonth(username: string, month: Month): Promise<Game[]> {
     .sort((a, b) => b.endTime - a.endTime);
 }
 
+const LATE = 3 * 86_400;
+
+/**
+ * Where to start looking for new games. chess.com can list a game after ones that finished later,
+ * so this goes back a few days, but not past `oldest`, where loading older games carries on.
+ */
+export const newerThan = (newest: number, oldest: number) => Math.max(newest - LATE, oldest);
+
 /** Every game finished after `after`. Requests run one at a time, as chess.com asks. */
 export async function fetchNewer(username: string, after: number): Promise<Game[]> {
   const found: Game[] = [];

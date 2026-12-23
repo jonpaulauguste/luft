@@ -1,7 +1,7 @@
 import { ANALYSIS_VERSION, analyzeGame } from '../analysis/analyze';
 import { reportOn, type GameReport } from '../analysis/insights';
 import { ChessComError, normalizeUsername, type ChessComErrorKind } from '../chesscom/client';
-import { fetchNewer, fetchOlder } from '../chesscom/sync';
+import { fetchNewer, fetchOlder, newerThan } from '../chesscom/sync';
 import type { Card } from '../coach/training';
 import * as db from '../db/db';
 import type { Backup } from '../db/backup';
@@ -48,6 +48,8 @@ class App {
 
   syncing = $state(false);
   syncError = $state<string | null>(null);
+  /** The games the last check brought in. Null until a check has succeeded. */
+  found = $state.raw<Game[] | null>(null);
   /** True once a request for older games has come back empty. */
   reachedStart = $state(false);
 
@@ -166,9 +168,9 @@ class App {
     await this.#sync(async () => {
       const newest = this.games[0];
       const games = newest
-        ? await fetchNewer(this.username!, newest.endTime)
+        ? await fetchNewer(this.username!, newerThan(newest.endTime, this.games.at(-1)!.endTime))
         : (await fetchOlder(this.username!)).games;
-      await this.#add(games);
+      this.found = await this.#add(games);
     });
   }
 
@@ -188,6 +190,7 @@ class App {
     if (this.syncing) return;
     this.syncing = true;
     this.syncError = null;
+    this.found = null;
     try {
       await work();
     } catch (error) {
@@ -201,12 +204,14 @@ class App {
     void this.#analyzeAll();
   }
 
-  async #add(games: Game[]) {
+  /** Saves the games we don't have yet, and returns them. */
+  async #add(games: Game[]): Promise<Game[]> {
     const known = new Set(this.games.map((game) => game.id));
     const fresh = games.filter((game) => !known.has(game.id));
-    if (fresh.length === 0) return;
+    if (fresh.length === 0) return fresh;
     await this.#save(fresh.map(recordOf.game));
     this.games = [...this.games, ...fresh].sort(byNewest);
+    return fresh;
   }
 
   setPaused(paused: boolean) {
@@ -298,6 +303,7 @@ class App {
     await this.#adopt(empty);
     this.#stopEngines();
     this.syncError = null;
+    this.found = null;
   }
 }
 

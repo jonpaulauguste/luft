@@ -6,6 +6,8 @@ const DATE = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
 });
 export const formatDate = (unixSeconds: number) => DATE.format(unixSeconds * 1000);
+const DATE_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const formatDateTime = (unixSeconds: number) => DATE_TIME.format(unixSeconds * 1000);
 
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
