@@ -54,7 +54,7 @@ describe('known mistakes', () => {
     // Black to move. The queen on b3 is attacked along the third rank by the rook on g3.
     const fen = '2r3k1/5p2/p2p2p1/3P2Bn/1p6/1q4R1/1bN1QP2/3K3R b - - 1 32';
     const played = replay(['b2e5'], fen)!;
-    const positions = await Promise.all(played.fens.map((f) => pool.evaluate(f, DEEP_NODES)));
+    const positions = await pool.evaluate(played.fens, DEEP_NODES);
     const [before, after] = [positions[0]!, positions[1]!];
     const move = judgeMoves(played.moves, positions)[0]!;
     const [fenBefore, fenAfter] = [played.fens[0]!, played.fens[1]!];

@@ -20,7 +20,7 @@
 
   function verdict(game: Game): string {
     const report = app.reports.get(game.id);
-    if (!report) return app.analyzingId === game.id ? 'Analyzing…' : 'Waiting';
+    if (!report) return app.analyzing.includes(game.id) ? 'Analyzing…' : 'Waiting';
     const number = (severity: string) =>
       report.yours.filter((mistake) => mistake.move.severity === severity).length;
     const parts = [
@@ -94,11 +94,13 @@
     <ul class="games">
       {#each shown as game (game.id)}
         <li>
-          <a href="#/games/{game.id}">
+          <a href="#/games/{game.id}" class={{ analyzing: app.analyzing.includes(game.id) }}>
             <span class="result {game.result}">{RESULT_TEXT[game.result]}</span>
             <span class="who">
               <strong>{game.opponent}</strong> <span class="soft">({game.opponentRating})</span>
-              <span class="opening soft">{game.opening}, as {capitalize(game.color)}</span>
+              <span class="opening soft">
+                You ({game.rating}) as {capitalize(game.color)}, {game.opening}
+              </span>
             </span>
             <span class="verdict">{verdict(game)}</span>
             <span class="soft when">{capitalize(game.timeClass)}, {formatDate(game.endTime)}</span>
@@ -126,6 +128,11 @@
   .games {
     margin-bottom: 1.5rem;
   }
+  /* Rows off screen aren't laid out until you scroll to them. */
+  .games li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 4.5rem;
+  }
   .sheet a {
     display: grid;
     grid-template-columns: 4.5rem minmax(0, 1fr) 13rem 12rem;
@@ -141,6 +148,21 @@
   }
   .sheet .games a:hover {
     background: var(--sunken);
+  }
+  /* Rows that can be skipped also cut off anything outside them. */
+  .games a:focus-visible {
+    outline-offset: -3px;
+  }
+  .analyzing {
+    box-shadow: inset 0 0 0 2px var(--luft);
+  }
+  .analyzing .verdict {
+    justify-self: start;
+    padding-inline: 0.6rem;
+    border-radius: 0.5rem;
+    background: var(--luft);
+    color: var(--on-luft);
+    font-weight: 700;
   }
   .result {
     padding: 0.55rem 0;
@@ -168,6 +190,9 @@
     text-align: right;
   }
   @media (max-width: 1000px) {
+    .games li {
+      contain-intrinsic-size: auto 7.75rem;
+    }
     .sheet a {
       grid-template-columns: 4.5rem minmax(0, 1fr);
       gap: 0.15rem 1rem;

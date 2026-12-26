@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '../state/app.svelte';
   const done = $derived(app.games.length - app.waiting);
+  const current = $derived(app.games.find((game) => game.id === app.analyzing[0]));
 </script>
 
 {#if app.engineError}
@@ -10,10 +11,19 @@
   </div>
 {:else if app.waiting > 0}
   <div class="bar">
-    <label for="analysis-progress">
-      {app.paused ? 'Analysis paused' : 'Analyzing your games'}
-      <span class="soft">{done} of {app.games.length}, keep this tab open</span>
-    </label>
+    <div class="what">
+      <label for="analysis-progress">
+        {app.paused ? 'Analysis paused' : 'Analyzing your games'}
+        <span class="soft">
+          <span class="numeric">{done} of {app.games.length}</span>, keep this tab open
+        </span>
+      </label>
+      <p class="current soft numeric">
+        {#if current}
+          You ({current.rating}) against {current.opponent} ({current.opponentRating})
+        {/if}
+      </p>
+    </div>
     <progress id="analysis-progress" value={done} max={app.games.length}></progress>
     <button class="button" onclick={() => app.setPaused(!app.paused)}>
       {app.paused ? 'Resume' : 'Pause'}
@@ -33,9 +43,18 @@
   label {
     font-weight: 700;
   }
-  .soft {
+  label .soft {
     display: inline-block;
     font-weight: 400;
+  }
+  /* Keeps its height between games and takes no part in the width, so nothing around it moves. */
+  .current {
+    width: 0;
+    min-width: 100%;
+    height: 1.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .button {
     min-height: 2.25rem;

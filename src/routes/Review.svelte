@@ -1,19 +1,30 @@
 <script lang="ts">
   import { INITIAL_FEN } from 'chessops/fen';
   import { untrack } from 'svelte';
+  import { clockBefore, secondsSpent, wasHasty } from '../lib/analysis/clock';
+  import { materialLead } from '../lib/analysis/material';
   import { lineToText, replay } from '../lib/analysis/position';
+  import { startingSeconds } from '../lib/analysis/tags';
   import { explainMove } from '../lib/coach/review';
   import { app } from '../lib/state/app.svelte';
-  import { Explorer } from '../lib/state/explorer.svelte';
+  import { engineView, Explorer } from '../lib/state/explorer.svelte';
   import AnalysisBoard from '../lib/ui/AnalysisBoard.svelte';
   import type { Badge } from '../lib/ui/badges';
   import EngineLines from '../lib/ui/EngineLines.svelte';
-  import { capitalize, describeResult, formatDate } from '../lib/ui/format';
+  import {
+    capitalize,
+    describeResult,
+    describeSpent,
+    formatClock,
+    formatDate,
+  } from '../lib/ui/format';
   import { onKeys } from '../lib/ui/keys';
   import MoveList from '../lib/ui/MoveList.svelte';
+  import PlayerStrip from '../lib/ui/PlayerStrip.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import Verdict from '../lib/ui/Verdict.svelte';
   import WinGraph from '../lib/ui/WinGraph.svelte';
+  import type { Color, Game } from '../lib/types';
 
   interface Props {
     id: string;
@@ -46,6 +57,13 @@
           after: analysis.positions[at]!,
           yours: move.color === game!.color,
         })
+      : null,
+  );
+
+  /** Worth saying when a few more seconds were there to be had. */
+  const hurried = $derived(
+    move?.severity && move.color === game!.color && wasHasty(game!, move.ply)
+      ? `You played it in ${describeSpent(secondsSpent(game!, move.ply)!)}, with ${formatClock(clockBefore(game!, move.ply)!)} on your clock.`
       : null,
   );
 
@@ -91,6 +109,16 @@
     return best && best !== move.uci ? [{ uci: best, brush: 'green' as const }] : [];
   });
 
+  const lead = $derived(materialLead(explorer.fen));
+  /** Whose turn it is in the game. Nobody's once it has ended on the board. */
+  const turn = $derived(played?.end && base === last ? null : base % 2 === 0 ? 'white' : 'black');
+  /** What a side's clock showed at this point in the game. Null if chess.com didn't say. */
+  function clockOf({ clocks, timeControl }: Game, color: Color): number | null {
+    const first = color === 'white' ? 0 : 1;
+    if (base <= first) return clocks[first] === null ? null : startingSeconds(timeControl);
+    return clocks[base - 1 - ((base - 1 - first) % 2)] ?? null;
+  }
+
   function go(to: number) {
     backToGame();
     position = Math.min(last, Math.max(0, to));
@@ -127,14 +155,34 @@
   <header class="page-head">
     <h1>{describeResult(game)} against {game.opponent}</h1>
     <p class="soft">
-      {game.opening}. {capitalize(game.timeClass)}, {formatDate(game.endTime)}. You played
-      {capitalize(game.color)} ({game.rating}), they were rated {game.opponentRating}.
+      <span class="about">
+        {game.opening}. {capitalize(game.timeClass)}, {formatDate(game.endTime)}. You played
+        {capitalize(game.color)}.
+      </span>
       <a href={game.url} target="_blank" rel="noreferrer">Open on chess.com</a>
     </p>
   </header>
 
-  <div class="sheet layout">
+  {#snippet player(color: Color, name: string, rating: number)}
+    <div class="player">
+      <PlayerStrip
+        {color}
+        {name}
+        {rating}
+        lead={color === 'white' ? lead : -lead}
+        clock={explorer.exploring ? null : clockOf(game, color)}
+        toMove={color === turn}
+      />
+    </div>
+  {/snippet}
+
+  <div class={{ sheet: true, layout: true, bare: !engineView.shown }}>
     <div class="board">
+      {@render player(
+        game.color === 'white' ? 'black' : 'white',
+        game.opponent,
+        game.opponentRating,
+      )}
       <AnalysisBoard
         {explorer}
         orientation={game.color}
@@ -148,6 +196,7 @@
             ? 'Position at the start'
             : `Position after move ${played.moves[base - 1]!.number}, ${played.moves[base - 1]!.san}`}. FEN {explorer.fen}"
       />
+      {@render player(game.color, app.username!, game.rating)}
       <div class="row controls">
         <button
           class="button"
@@ -188,7 +237,7 @@
         {:else if !report}
           <Verdict kind={null} title="Not analyzed yet">
             <p>
-              {app.analyzingId === id
+              {app.analyzing.includes(id)
                 ? 'The engine is working on this game now.'
                 : 'Luft works from newest to oldest and will get to this game.'}
             </p>
@@ -196,6 +245,7 @@
         {:else if advice && move}
           <Verdict kind={move.severity} title={advice.headline}>
             {#if advice.detail}<p>{advice.detail}</p>{/if}
+            {#if hurried}<p>{hurried}</p>{/if}
             {#if advice.betterLine}<p>
                 <strong>{move.severity ? 'Better' : 'Best line'}:</strong>
                 {advice.betterLine}
@@ -244,24 +294,49 @@
 {/if}
 
 <style>
+  .page-head {
+    gap: 0.25rem;
+    padding-block: 1rem 0.9rem;
+  }
+  h1 {
+    font-size: 1.75rem;
+  }
   .page-head a {
     white-space: nowrap;
   }
   .layout {
+    /* What the evaluation bar and its gap take up to the left of the squares. */
+    --bar: 2.7rem;
+    /* As big as the board can be with the header, both players and the buttons on screen. */
+    --fit: max(20rem, calc(100dvh - 15.75rem));
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
+    grid-template-columns: minmax(0, calc(var(--fit) + var(--bar))) minmax(
+        clamp(20rem, 32%, 26rem),
+        1fr
+      );
     gap: 2.5rem;
     align-content: start;
     align-items: start;
+    padding-top: 1rem;
   }
-  /* Keeps the whole board and its buttons on screen. */
+  /* Whole squares only, so the players end where the squares do. */
+  @supports (width: round(down, 1px, 1px)) {
+    .layout {
+      --fit: calc(round(down, max(20rem, 100dvh - 15.75rem), 8px) + 0.5px);
+    }
+  }
+  .bare {
+    --bar: 0rem;
+  }
   .board {
     width: 100%;
-    max-width: max(24rem, calc(100dvh - 6.5rem));
     margin-inline: auto;
   }
+  .player {
+    padding: 0.15rem 0 0.15rem var(--bar);
+  }
   .controls {
-    margin-top: 1rem;
+    margin-top: 0.4rem;
   }
   .side {
     display: grid;
@@ -277,6 +352,18 @@
   .inset {
     background: var(--sheet);
   }
+  @media (min-width: 1001px) {
+    /* One line however long the opening's name is, so the board always fits below. */
+    .page-head p {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .about {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
   @media (max-width: 1000px) {
     .layout {
       grid-template-columns: minmax(0, 1fr);
@@ -287,6 +374,13 @@
     }
     .advice {
       min-height: 0;
+    }
+  }
+  /* The board gets the whole width of a phone, with the bar above it. */
+  @media (max-width: 640px) {
+    .player {
+      margin-inline: calc(-1 * var(--gutter));
+      padding-inline: 0.6rem;
     }
   }
 </style>

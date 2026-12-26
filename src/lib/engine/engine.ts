@@ -5,7 +5,7 @@ import { parseInfo, type EngineInfo } from './uci';
 export type EngineWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
 
 export const startWorker = (): EngineWorker =>
-  new Worker(new URL('engine/stockfish-19-lite-single.js', document.baseURI));
+  new Worker(new URL(`engine/${__ENGINE_VERSION__}/stockfish-19-lite-single.js`, document.baseURI));
 
 /** The longest saved line. Longer ones only take up storage. */
 export const LINE_LENGTH = 10;
@@ -27,15 +27,18 @@ export class Engine {
     this.#worker.postMessage('setoption name Hash value 16');
   }
 
-  evaluate(fen: string, nodes: number): Promise<Evaluation> {
+  /**
+   * A fresh look forgets what the engine saw before, so the result depends on this position alone.
+   * Without it, the engine builds on the position it just looked at.
+   */
+  evaluate(fen: string, nodes: number, fresh = true): Promise<Evaluation> {
     return new Promise((resolve, reject) => {
       this.#finish = resolve;
       this.#fail = reject;
       this.#latest = null;
       this.#turn = fen.split(' ')[1] === 'b' ? 'black' : 'white';
       this.#nodes = nodes;
-      // Clearing the engine's memory makes the result independent of earlier positions.
-      this.#worker.postMessage('ucinewgame');
+      if (fresh) this.#worker.postMessage('ucinewgame');
       this.#worker.postMessage(`position fen ${fen}`);
       this.#worker.postMessage(`go nodes ${nodes}`);
     });

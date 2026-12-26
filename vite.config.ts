@@ -1,9 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { chessComRelay } from './server/chesscom-relay.ts';
 
 const { VITE_SUPABASE_URL } = loadEnv('production', import.meta.dirname);
+
+/** Where `scripts/copy-engine.mjs` puts the engine. */
+const engine = JSON.parse(
+  readFileSync(new URL('node_modules/stockfish/package.json', import.meta.url), 'utf8'),
+) as { version: string };
 
 const CSP = [
   "default-src 'none'",
@@ -38,6 +44,7 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [svelte(), contentSecurityPolicy(), chessComRelay()],
+  define: { __ENGINE_VERSION__: JSON.stringify(engine.version) },
   build: { target: 'es2023', assetsInlineLimit: 0 },
   preview: {
     headers: {

@@ -22,11 +22,17 @@ export const ERROR_TEXT: Record<ChessComErrorKind, string> = {
 
 /** How long opening the app waits for other devices' changes before carrying on. */
 const CATCH_UP_MS = 8000;
+/** The last checks on a game keep only some engines busy. The rest can start on another. */
+const AT_ONCE = 2;
 const PAUSE_KEY = 'luft-paused';
+type Stored = Awaited<ReturnType<typeof db.loadAll>>;
 const byNewest = (a: Game, b: Game) => b.endTime - a.endTime;
 
 class App {
+  /** Your games are here, so the app can be used. */
   ready = $state(false);
+  /** What was learned from them is here too, which takes a moment longer. */
+  loaded = $state(false);
   /** Set if the browser refuses to open storage, for example in some private windows. */
   storageFailed = $state(false);
   /** Another tab is keeping an older version of Luft open. */
@@ -54,10 +60,13 @@ class App {
   reachedStart = $state(false);
 
   paused = $state(localStorage.getItem(PAUSE_KEY) === 'yes');
-  analyzingId = $state<string | null>(null);
+  /** The games the engines are working on, the one that started first in front. */
+  analyzing = $state.raw<string[]>([]);
   engineError = $state<string | null>(null);
 
-  waiting = $derived(this.games.filter((game) => !this.reports.has(game.id)).length);
+  waiting = $derived(
+    this.loaded ? this.games.filter((game) => !this.reports.has(game.id)).length : 0,
+  );
 
   /** Only the speeds you've chosen. Everything you see is based on these. */
   chosenGames = $derived(this.games.filter(speeds.includes));
@@ -73,12 +82,19 @@ class App {
   async start(catchUp: () => Promise<void>) {
     db.whenBlocked(() => (this.blocked = true));
     try {
-      const saved = await db.loadAll();
-      await this.#adopt(saved);
+      const [first, rest] = await Promise.all([
+        db.loadGames().then((saved) => {
+          this.#adoptGames(saved);
+          this.ready = true;
+          return saved;
+        }),
+        db.loadProgress(),
+      ]);
+      await this.#adoptProgress({ ...first, ...rest });
     } catch {
       this.storageFailed = true;
     }
-    this.ready = true;
+    this.ready = this.loaded = true;
     if (!this.storageFailed) {
       await Promise.race([catchUp(), new Promise((resolve) => setTimeout(resolve, CATCH_UP_MS))]);
     }
@@ -126,7 +142,18 @@ class App {
     this.onsaved();
   }
 
-  async #adopt(data: Awaited<ReturnType<typeof db.loadAll>>) {
+  #adoptGames({ username, games }: Pick<Stored, 'username' | 'games'>) {
+    this.username = username;
+    this.games = [...games].sort(byNewest);
+    this.reachedStart = false;
+  }
+
+  async #adopt(data: Stored) {
+    this.#adoptGames(data);
+    await this.#adoptProgress(data);
+  }
+
+  async #adoptProgress(data: Omit<Stored, 'username'>) {
     const analyses = new Map(
       data.analyses.filter((a) => a.version === ANALYSIS_VERSION).map((a) => [a.gameId, a]),
     );
@@ -142,13 +169,10 @@ class App {
         sliceStart = performance.now();
       }
     }
-    this.username = data.username;
-    this.games = [...data.games].sort(byNewest);
     this.analyses = analyses;
     this.reports = reports;
     this.cards = new Map(data.cards.map((card) => [card.id, card]));
     this.#choices = new Map(data.repertoire.map((choice) => [choice.id, choice]));
-    this.reachedStart = false;
   }
 
   async connect(input: string) {
@@ -232,36 +256,51 @@ class App {
   }
 
   async #analyzeAll() {
-    if (this.#running || this.paused || this.waiting === 0) return;
+    if (!this.loaded || this.#running || this.paused || this.waiting === 0) return;
     this.#running = true;
     // Only one tab analyses at a time. Others wait here for their turn.
     await navigator.locks.request('luft-analysis', async () => {
-      try {
-        for (;;) {
-          const game = nextToAnalyze(this.games, this.reports, speeds.includes);
-          if (!game || this.paused) break;
-          this.analyzingId = game.id;
-          this.#pool ??= new EnginePool();
-          const analysis = await analyzeGame(game, this.#pool);
-          // The account may have been removed while this game was being analysed.
-          if (!this.games.includes(game)) continue;
-          await this.#save([recordOf.analysis(analysis)]);
-          const report = reportOn(game, analysis);
-          if (!report) throw new Error('Analysis does not match its game');
-          this.analyses = new Map(this.analyses).set(game.id, analysis);
-          this.reports = new Map(this.reports).set(game.id, report);
-        }
-      } catch (error) {
-        const stopped = error instanceof DOMException && error.name === 'AbortError';
-        if (!stopped) this.engineError = 'The chess engine stopped working.';
-      } finally {
-        this.analyzingId = null;
-        this.#stopEngines();
-        this.#running = false;
-      }
+      await Promise.all(Array.from({ length: AT_ONCE }, () => this.#analyzeInTurn()));
+      this.#stopEngines();
+      this.#running = false;
     });
     // Pausing and resuming quickly can end a run that should have carried on.
     if (!this.engineError) void this.#analyzeAll();
+  }
+
+  /** Takes one waiting game after another until none are left. */
+  async #analyzeInTurn() {
+    try {
+      while (!this.paused && !this.engineError) {
+        const taken = this.analyzing;
+        const done = { has: (id: string) => this.reports.has(id) || taken.includes(id) };
+        const game = nextToAnalyze(this.games, done, speeds.includes);
+        if (!game) return;
+        this.analyzing = [...taken, game.id];
+        try {
+          await this.#analyzeOne(game);
+        } finally {
+          this.analyzing = this.analyzing.filter((id) => id !== game.id);
+        }
+      }
+    } catch (error) {
+      const stopped = error instanceof DOMException && error.name === 'AbortError';
+      if (stopped) return;
+      this.engineError = 'The chess engine stopped working.';
+      this.#stopEngines();
+    }
+  }
+
+  async #analyzeOne(game: Game) {
+    this.#pool ??= new EnginePool();
+    const analysis = await analyzeGame(game, this.#pool);
+    // The account may have been removed while this game was being analysed.
+    if (!this.games.includes(game)) return;
+    await this.#save([recordOf.analysis(analysis)]);
+    const report = reportOn(game, analysis);
+    if (!report) throw new Error('Analysis does not match its game');
+    this.analyses = new Map(this.analyses).set(game.id, analysis);
+    this.reports = new Map(this.reports).set(game.id, report);
   }
 
   async saveCard(card: Card) {
