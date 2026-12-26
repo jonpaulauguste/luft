@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Chessground } from '@lichess-org/chessground';
   import type { Api } from '@lichess-org/chessground/api';
-  import type { DrawShape } from '@lichess-org/chessground/draw';
+  import type { DrawBrushes, DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import { chessgroundDests } from 'chessops/compat';
   import { onMount, tick, untrack } from 'svelte';
@@ -15,7 +15,7 @@
     /** Described to screen readers in place of the picture. */
     label: string;
     lastMove?: string | null;
-    arrows?: { uci: string; brush: 'green' | 'red' }[];
+    arrows?: { uci: string; brush: 'green' | 'red' | 'ink' }[];
     /** A verdict on the move that ended on this square. */
     badge?: { square: string; kind: Badge } | null;
     luft?: Key;
@@ -35,6 +35,14 @@
     coordinates = true,
     onmove,
   }: Props = $props();
+
+  /**
+   * For a move that hasn't been judged. Stands out on both squares and on the last move's yellow.
+   * Chessground adds it to its own brushes, though its types ask for the full set.
+   */
+  const INK = {
+    ink: { key: 'ink', color: '#1b1033', opacity: 0.8, lineWidth: 12 },
+  } as unknown as DrawBrushes;
 
   let element: HTMLElement;
   let board: Api | undefined;
@@ -117,7 +125,11 @@
         events: { after: moved },
       },
       highlight: { custom: marks },
-      drawable: { enabled: false, autoShapes: shapes },
+      drawable: {
+        enabled: false,
+        autoShapes: shapes,
+        brushes: INK,
+      },
     };
   }
 

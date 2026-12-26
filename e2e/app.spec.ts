@@ -738,6 +738,7 @@ for (const scheme of ['light', 'dark'] as const) {
       'masters',
       master,
       'train',
+      'train/stop',
       'train/openings',
       'train/free',
       'progress',
@@ -796,6 +797,50 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+const QUIET = 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7 h3 h6';
+const GIVES_A_BISHOP = {
+  sans: `${QUIET} Bxh6 gxh6`.split(' '),
+  color: 'white',
+  result: 'resigned',
+};
+
+test('your own moves come back as a choice between playing and stopping', async ({ page }) => {
+  await serveGames(page, Array(5).fill(GIVES_A_BISHOP));
+  await connect(page);
+  await expect(page.getByText('Based on 5 analyzed games.')).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('link', { name: 'Practice stopping in time' }).click();
+  const question = page.getByRole('heading', { name: /: play it or stop\?$/ });
+  for (let i = 0; i < 10; i++) {
+    await expect(question).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+    const bad = (await question.textContent())!.startsWith('Bxh6');
+    // Right about all but the first.
+    await page.keyboard.press(bad === i > 0 ? 's' : 'p');
+    const answer = bad ? /Bxh6 is a (mistake|blunder)$/ : /(is good|was fine)$/;
+    await expect(page.getByRole('heading', { name: answer })).toBeVisible();
+    // The way on has the focus, so Enter is enough.
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.getByRole('heading', { name: 'You were right about 9 of 10' })).toBeVisible();
+  await page.getByRole('button', { name: 'Start another round' }).click();
+  await expect(question).toBeVisible();
+});
+
+test('opens without a connection once it has been visited', async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'allow' });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.getByLabel('Your chess.com username')).toBeVisible();
+  await page.waitForFunction(async () => {
+    const kept = await (await caches.open('luft-1')).keys();
+    return kept.some(({ url }) => url.endsWith('.js')) && kept.some(({ url }) => url.endsWith('/'));
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByLabel('Your chess.com username')).toBeVisible();
+  await context.close();
+});
+
 test('checking for new games says what it found', async ({ page }) => {
   await serveGames(page, GAMES.slice(0, 2));
   await connect(page);
@@ -806,5 +851,5 @@ test('checking for new games says what it found', async ({ page }) => {
   await serveGames(page);
   await check.click();
   await expect(page.getByText('1 new game added.')).toBeVisible();
-  await expect(page.getByText('opponent-3')).toBeVisible();
+  await expect(page.getByRole('link', { name: /opponent-3 / })).toBeVisible();
 });

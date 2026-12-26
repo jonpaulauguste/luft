@@ -17,8 +17,12 @@
         own device. Luft has no ads, no tracking and no cookies.
       </p>
       <p>
-        You can delete all of it in Settings, under “Remove account and data”. Clearing this site’s
-        data in your browser does the same.
+        Your browser also keeps a copy of Luft itself, so it opens without a connection. That copy
+        holds nothing about you.
+      </p>
+      <p>
+        You can delete your data in Settings, under “Remove account and data”. Clearing this site’s
+        data in your browser does the same, and removes the copy of Luft too.
       </p>
     </section>
 

@@ -38,12 +38,18 @@ export function severityOf(loss: number): Severity | null {
   return null;
 }
 
-export function judgeMoves(moves: PlayedMove[], positions: Evaluation[]): JudgedMove[] {
-  return moves.map((move, ply) => {
-    const before = winChance(positions[ply]!.score, move.color);
-    const after = winChance(positions[ply + 1]!.score, move.color);
-    // Playing the engine's own choice can't be a mistake. Any gap is search noise.
-    const loss = positions[ply]!.line[0] === move.uci ? 0 : Math.max(0, before - after);
-    return { ...move, ply, before, after, loss, severity: severityOf(loss) };
-  });
+/** What a move gave away, going by the positions before and after it. */
+export function judge(uci: string, color: Color, from: Evaluation, to: Evaluation) {
+  const before = winChance(from.score, color);
+  const after = winChance(to.score, color);
+  // Playing the engine's own choice can't be a mistake. Any gap is search noise.
+  const loss = from.line[0] === uci ? 0 : Math.max(0, before - after);
+  return { before, after, loss, severity: severityOf(loss) };
 }
+
+export const judgeMoves = (moves: PlayedMove[], positions: Evaluation[]): JudgedMove[] =>
+  moves.map((move, ply) => ({
+    ...move,
+    ply,
+    ...judge(move.uci, move.color, positions[ply]!, positions[ply + 1]!),
+  }));

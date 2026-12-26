@@ -50,6 +50,21 @@ export function describeScore({ score: { type, value }, line }: Evaluation): str
   return `${side} is better by ${(Math.abs(value) / 100).toFixed(1)} pawns`;
 }
 
+/** Time on a chess clock: 1:02:03, 9:41, or 0:07.4 once every tenth counts. */
+export function formatClock(seconds: number): string {
+  if (seconds < 10) return `0:0${(Math.floor(seconds * 10) / 10).toFixed(1)}`;
+  const whole = Math.floor(seconds);
+  const [hours, minutes] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60];
+  const rest = String(whole % 60).padStart(2, '0');
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
+}
+
+/** Time spent on a move, in words. */
+export function describeSpent(seconds: number): string {
+  if (seconds < 1) return 'under a second';
+  return seconds < 60 ? count(Math.round(seconds), 'second') : formatClock(seconds);
+}
+
 const DAY = new Intl.DateTimeFormat(undefined, {
   ...{ day: 'numeric', month: 'short', year: 'numeric' },
   timeZone: 'UTC',

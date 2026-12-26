@@ -1,8 +1,10 @@
-import { DEEP_NODES } from '../analysis/analyze';
 import { winChance } from '../analysis/judge';
 import { finalEvaluation, replay } from '../analysis/position';
 import type { Evaluation } from '../types';
 import { Engine } from './engine';
+
+/** You're waiting for the answer to one move, so there's time to be thorough. */
+const NODES = 400_000;
 
 /** Weighs positions and moves, with an engine that only starts once it's needed. */
 export class Scales {
@@ -18,7 +20,7 @@ export class Scales {
     if (over) return Promise.resolve(over);
     let result = this.#known.get(fen);
     if (!result) {
-      result = this.#last.then(() => (this.#engine ??= this.create()).evaluate(fen, DEEP_NODES));
+      result = this.#last.then(() => (this.#engine ??= this.create()).evaluate(fen, NODES));
       this.#known.set(fen, result);
       this.#last = result.catch(() => {
         this.#known.delete(fen);

@@ -17,6 +17,7 @@
   import LookingBack from '../lib/ui/LookingBack.svelte';
   import NoneChosen from '../lib/ui/NoneChosen.svelte';
   import Progress from '../lib/ui/Progress.svelte';
+  import RoundStrip from '../lib/ui/RoundStrip.svelte';
   import SideLine from '../lib/ui/SideLine.svelte';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
   import Steps from '../lib/ui/Steps.svelte';
@@ -91,7 +92,6 @@
   const previous = $derived(walk.ply > 0 ? report?.replay.moves[walk.ply - 1] : undefined);
   const remaining = $derived(queue().length);
   const roundSize = $derived(Math.max(1, Math.min(ROUND, round.length + remaining)));
-  const squares = $derived(Array.from({ length: roundSize }, (_, i) => i));
   const streak = $derived(round.length - 1 - round.lastIndexOf(false));
 
   function record(success: boolean) {
@@ -176,22 +176,12 @@
   <div class="head-row">
     <TrainTabs current="mistakes" />
     {#if current || roundOver}
-      <ol
-        class="rank"
-        aria-label="This round: {round.filter(Boolean).length} of {round.length} solved first try"
-      >
-        {#each squares as i (i)}
-          <li
-            class={{
-              solved: round[i] === true,
-              missed: round[i] === false,
-              now: !roundOver && i === round.length - (recorded ? 1 : 0),
-            }}
-          >
-            {round[i] === undefined ? '' : round[i] ? '✓' : '×'}
-          </li>
-        {/each}
-      </ol>
+      <RoundStrip
+        results={round}
+        size={roundSize}
+        now={roundOver ? null : round.length - (recorded ? 1 : 0)}
+        label="This round: {round.filter(Boolean).length} of {round.length} solved first try"
+      />
       <p>
         {#if current && !revealed}<strong>{capitalize(color)} to move.</strong>{/if}
         {#if streak > 1}<strong>{streak} in a row.</strong>{/if}
@@ -323,45 +313,6 @@
 </div>
 
 <style>
-  .rank {
-    display: flex;
-    overflow: hidden;
-    border: 2px solid var(--on-page);
-    border-radius: 0.6rem;
-  }
-  .rank li {
-    display: grid;
-    place-items: center;
-    width: clamp(1.9rem, 9vw, 2.75rem);
-    aspect-ratio: 1;
-    font-family: var(--display);
-    font-size: 1.4rem;
-    font-weight: 700;
-    line-height: 1;
-  }
-  .rank li:nth-child(odd) {
-    background: color-mix(in srgb, var(--on-page) 22%, var(--page));
-  }
-  .rank .solved.solved {
-    background: #ffffff;
-    color: #08713b;
-    animation: pop 350ms cubic-bezier(0.3, 1.6, 0.5, 1);
-  }
-  .rank .missed.missed {
-    background: #1b1033;
-    color: #ffffff;
-  }
-  .rank .now {
-    box-shadow: inset 0 0 0 0.3rem var(--luft);
-  }
-  .rank .now:not(.solved, .missed) {
-    background: var(--luft);
-  }
-  @keyframes pop {
-    from {
-      transform: scale(0.4) rotate(-20deg);
-    }
-  }
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);

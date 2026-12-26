@@ -1,4 +1,5 @@
 import type { Board } from 'chessops/board';
+import type { Position } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 import type { Color, Evaluation, Game } from '../types';
 import type { JudgedMove } from './judge';
@@ -75,31 +76,51 @@ export function exchangeOf(fen: string, line: string[], color: Color): Exchange 
   return { gain: material(end, color) - base, lost: difference(color), won: difference(other) };
 }
 
-export const materialGain = (fen: string, line: string[], color: Color) =>
-  exchangeOf(fen, line, color).gain;
+/**
+ * Just the gain, for lines known to be legal, such as the engine's. It runs twice for every stored
+ * mistake when Luft opens, so it counts captures as they come instead of recounting the board.
+ */
+export function materialGain(start: Position, line: string[], color: Color): number {
+  const position = start.clone();
+  let gain = 0;
+  let settled = 0;
+  for (const uci of line.slice(0, LINE_PLIES + 1)) {
+    const move = parseUci(uci);
+    if (!move || !('from' in move)) break;
+    const { board, turn } = position;
+    const taken = board.getRole(move.to);
+    // Before a quiet move, no exchange is in progress, so the count can be trusted.
+    if (!taken) settled = gain;
+    const enPassant = move.to === position.epSquare && board.getRole(move.from) === 'pawn';
+    let change = enPassant ? VALUES.pawn : taken ? VALUES[taken] : 0;
+    if (move.promotion) change += VALUES[move.promotion] - VALUES.pawn;
+    gain += turn === color ? change : -change;
+    position.play(move);
+  }
+  return Math.abs(settled) < Math.abs(gain) ? settled : gain;
+}
 
 /** The smallest swing worth telling someone about. */
 export const isMaterialSwing = (pawns: number) => pawns >= MATERIAL_SWING;
 
-export function phaseOf(fen: string, moveNumber: number): Phase {
-  const { board } = positionFrom(fen);
+export function phaseOf({ board, fullmoves }: Position): Phase {
   const pieces = board.knight.union(board.bishop).union(board.rook).union(board.queen).size();
   if (pieces <= ENDGAME_PIECES) return 'endgame';
-  return moveNumber <= OPENING_MOVES ? 'opening' : 'middlegame';
+  return fullmoves <= OPENING_MOVES ? 'opening' : 'middlegame';
 }
 
 export function kindOf(
-  move: JudgedMove,
-  fenBefore: string,
+  move: Pick<JudgedMove, 'uci' | 'color'>,
+  position: Position,
   before: Evaluation,
   after: Evaluation,
 ): MistakeKind {
   const sign = move.color === 'white' ? 1 : -1;
   if (before.score.type === 'mate' && before.score.value * sign > 0) return 'missed-mate';
   if (after.score.type === 'mate' && after.score.value * sign < 0) return 'allowed-mate';
-  const best = materialGain(fenBefore, before.line, move.color);
+  const best = materialGain(position, before.line, move.color);
   // Count from before the move, so an exchange the move itself started is included.
-  const played = materialGain(fenBefore, [move.uci, ...after.line], move.color);
+  const played = materialGain(position, [move.uci, ...after.line], move.color);
   if (best - played < MATERIAL_SWING) return 'positional';
   return played <= -MATERIAL_SWING ? 'lost-material' : 'missed-material';
 }

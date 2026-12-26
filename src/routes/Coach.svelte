@@ -6,10 +6,11 @@
     trend,
     type Mistake,
   } from '../lib/analysis/insights';
+  import { hasteOf, secondsSpent } from '../lib/analysis/clock';
   import { THEME_ADVICE } from '../lib/coach/priorities';
   import { app } from '../lib/state/app.svelte';
   import Board from '../lib/ui/Board.svelte';
-  import { capitalize, count } from '../lib/ui/format';
+  import { capitalize, count, describeSpent } from '../lib/ui/format';
   import NoneChosen from '../lib/ui/NoneChosen.svelte';
   import Progress from '../lib/ui/Progress.svelte';
   import SpeedFilter from '../lib/ui/SpeedFilter.svelte';
@@ -26,6 +27,7 @@
   const phases = $derived(lossByPhase(reports));
   const scale = $derived(Math.max(1, ...phases.flatMap((p) => [p.yourLoss, p.theirLoss])));
   const change = $derived(trend(reports));
+  const haste = $derived(hasteOf(reports));
 
   const points = (value: number) => value.toFixed(value < 10 ? 1 : 0);
   function trendText({ older, newer }: { older: number; newer: number }) {
@@ -144,6 +146,34 @@
       </section>
     {/if}
 
+    {#if haste && haste.hasty.length > 0}
+      <section class="haste">
+        <div>
+          <h2>Mistakes you had time to avoid</h2>
+          <p>
+            You played <strong>{haste.hasty.length} of your {haste.known}</strong> mistakes and
+            blunders almost at once, with more than half your clock left. They cost you
+            {points(haste.lossPerGame)} points of win chance per game, and a few seconds’ look is all
+            they ask.
+          </p>
+          <a class="button" href="#/train/stop">Practice stopping in time</a>
+        </div>
+        <ul class="examples">
+          {#each haste.hasty.slice(0, 5) as mistake (mistake.id)}
+            {const { game } = $derived(app.reports.get(mistake.gameId)!)}
+            <li>
+              <a href="#/games/{mistake.gameId}/{mistake.move.ply + 1}">
+                {moveName(mistake)} against {game.opponent}
+              </a>
+              <span class="soft numeric">
+                {describeSpent(secondsSpent(game, mistake.move.ply) ?? 0)}
+              </span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
     <section>
       <h2>Where you lose ground</h2>
       <p class="soft">Points of win chance lost per game, you against your opponents.</p>
@@ -237,6 +267,16 @@
     justify-content: space-between;
     padding: 0.35rem 0;
     break-inside: avoid;
+  }
+  .haste {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: 1rem 3rem;
+  }
+  .haste > div {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: start;
   }
   table {
     width: 100%;

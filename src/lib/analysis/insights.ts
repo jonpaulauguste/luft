@@ -1,5 +1,8 @@
+import { Chess } from 'chessops/chess';
+import { makeSanAndPlay } from 'chessops/san';
+import { parseUci } from 'chessops/util';
 import type { Analysis, Color, Game, TimeClass } from '../types';
-import { judgeMoves, type JudgedMove } from './judge';
+import { judge, judgeMoves, winChance, type JudgedMove } from './judge';
 import { replay, type Replay } from './position';
 import { inTimeTrouble, kindOf, phaseOf, type MistakeKind, type Phase } from './tags';
 
@@ -17,8 +20,9 @@ export interface Mistake {
 /** Everything the coach needs to know about one analysed game. */
 export interface GameReport {
   game: Game;
-  replay: Replay;
-  moves: JudgedMove[];
+  /** Worked out the first time it's asked for, like the moves. */
+  readonly replay: Replay;
+  readonly moves: JudgedMove[];
   yours: Mistake[];
   theirs: Mistake[];
   /** Your win chance after both sides' first ten moves, or at the end if shorter. */
@@ -28,32 +32,53 @@ export interface GameReport {
 const AFTER_OPENING_PLY = 20;
 
 export function reportOn(game: Game, analysis: Analysis): GameReport | null {
-  const played = replay(game.moves);
-  if (!played || analysis.positions.length !== played.fens.length) return null;
-  const moves = judgeMoves(played.moves, analysis.positions);
-  const mistakes = moves
-    .filter((move) => move.severity)
-    .map((move): Mistake => {
-      const fenBefore = played.fens[move.ply]!;
-      const [before, after] = [analysis.positions[move.ply]!, analysis.positions[move.ply + 1]!];
-      return {
-        id: `${game.id}:${move.ply}`,
-        gameId: game.id,
-        move,
-        phase: phaseOf(fenBefore, move.number),
-        kind: kindOf(move, fenBefore, before, after),
-        timeTrouble: inTimeTrouble(game, move.ply),
-        threwWin: move.before >= 80 && move.after < 60,
-      };
+  const { positions } = analysis;
+  if (game.moves.length === 0 || positions.length !== game.moves.length + 1) return null;
+  const yours: Mistake[] = [];
+  const theirs: Mistake[] = [];
+  const position = Chess.default();
+  // This runs for every stored game when Luft opens. Writing out each position and move name takes
+  // most of the time and only mistakes need it here, so the rest waits until a game is looked at.
+  for (const [ply, uci] of game.moves.entries()) {
+    const color: Color = ply % 2 === 0 ? 'white' : 'black';
+    const verdict = judge(uci, color, positions[ply]!, positions[ply + 1]!);
+    const parsed = parseUci(uci);
+    if (!parsed) return null;
+    if (!verdict.severity) {
+      position.play(parsed);
+      continue;
+    }
+    const phase = phaseOf(position);
+    const kind = kindOf({ uci, color }, position, positions[ply]!, positions[ply + 1]!);
+    const number = position.fullmoves;
+    const san = makeSanAndPlay(position, parsed);
+    const move: JudgedMove = { uci, san, color, number, ply, ...verdict };
+    (color === game.color ? yours : theirs).push({
+      id: `${game.id}:${ply}`,
+      gameId: game.id,
+      move,
+      phase,
+      kind,
+      timeTrouble: inTimeTrouble(game, ply),
+      threwWin: move.before >= 80 && move.after < 60,
     });
-  const reference = moves[Math.min(AFTER_OPENING_PLY, moves.length) - 1]!;
+  }
+  let played: Replay | undefined;
+  let moves: JudgedMove[] | undefined;
   return {
     game,
-    replay: played,
-    moves,
-    yours: mistakes.filter((mistake) => mistake.move.color === game.color),
-    theirs: mistakes.filter((mistake) => mistake.move.color !== game.color),
-    afterOpening: reference.color === game.color ? reference.after : 100 - reference.after,
+    get replay() {
+      return (played ??= replay(game.moves)!);
+    },
+    get moves() {
+      return (moves ??= judgeMoves(this.replay.moves, positions));
+    },
+    yours,
+    theirs,
+    afterOpening: winChance(
+      positions[Math.min(AFTER_OPENING_PLY, game.moves.length)]!.score,
+      game.color,
+    ),
   };
 }
 

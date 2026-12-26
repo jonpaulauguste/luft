@@ -18,6 +18,9 @@ Enter your chess.com username and Luft will:
   second tab reviews your openings: lines that are due, then positions where you left a lesson in your
   own games, then something new. **Free play** takes any opening, with either colour: Luft names
   it, answers the way strong players do, then hands over to Stockfish at a strength you choose.
+  **Play or stop** shows you a move you were about to make in one of your games, good or bad, and asks
+  whether to play it. It trains the check before every move, and Coach suggests it when you make
+  mistakes quickly with time to spare.
 
 After a line or a practice game, **Where you went wrong** lists every move where your win chance
 jumped, with what was better. The arrow keys step through the moves.
@@ -43,8 +46,11 @@ npm run preview
 
 Then open <http://localhost:4173>. For development, use `npm run dev`.
 
-The first 100 games take a while to analyze: about 14 minutes on a 4-core machine. You can use the
-app meanwhile, and closing it loses at most the game in progress.
+The first 100 games take a while to analyze: about 10 minutes on a 4-core machine. You can use the
+app meanwhile, and closing it loses at most the two games in progress.
+
+After your first visit Luft also opens without a connection. `public/sw.js` keeps its files on your
+device.
 
 ## How it works
 

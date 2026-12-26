@@ -12,7 +12,7 @@
     orientation: Color;
     label: string;
     lastMove: string | null;
-    arrows?: { uci: string; brush: 'green' | 'red' }[];
+    arrows?: { uci: string; brush: 'green' | 'red' | 'ink' }[];
     badge?: { square: string; kind: Badge } | null;
     /** Where moves go. Leave it out to lock the board. */
     onmove?: (uci: string) => void;

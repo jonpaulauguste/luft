@@ -44,16 +44,29 @@ function db() {
   return connection;
 }
 
-export async function loadAll() {
+/** Enough to show the app. Everything else takes several times as long to read. */
+export async function loadGames() {
   const database = await db();
-  const [username, games, analyses, cards, repertoire] = await Promise.all([
+  const [username, games] = await Promise.all([
     database.get('settings', 'username'),
     database.getAll('games'),
+  ]);
+  return { username: username ?? null, games };
+}
+
+export async function loadProgress() {
+  const database = await db();
+  const [analyses, cards, repertoire] = await Promise.all([
     database.getAll('analyses'),
     database.getAll('cards'),
     database.getAll('repertoire'),
   ]);
-  return { username: username ?? null, games, analyses, cards, repertoire };
+  return { analyses, cards, repertoire };
+}
+
+export async function loadAll() {
+  const [first, rest] = await Promise.all([loadGames(), loadProgress()]);
+  return { ...first, ...rest };
 }
 
 const STORES = ['games', 'analyses', 'cards', 'repertoire', 'settings', 'outbox'] as const;

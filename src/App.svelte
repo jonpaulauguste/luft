@@ -12,6 +12,7 @@
   import Masters from './routes/Masters.svelte';
   import OpeningReview from './routes/OpeningReview.svelte';
   import Openings from './routes/Openings.svelte';
+  import PlayOrStop from './routes/PlayOrStop.svelte';
   import Privacy from './routes/Privacy.svelte';
   import Progress from './routes/Progress.svelte';
   import Review from './routes/Review.svelte';
@@ -31,6 +32,8 @@
     settings: 'Settings',
     privacy: 'Privacy',
   };
+  /** The rest would look empty until what was learned from your games is here, or save half of it. */
+  const SHOWN_AT_ONCE = new Set<string>(['games', 'masters', 'privacy']);
   const route = $derived(router.route);
   const section = $derived(
     route.page === 'review'
@@ -79,7 +82,9 @@
   <div class={{ frame: true, pinned: menu.pinned }}>
     <Nav current={section} />
     <main id="main" tabindex="-1">
-      {#if route.page === 'review'}
+      {#if !app.loaded && !SHOWN_AT_ONCE.has(route.page)}
+        <div class="sheet"><p class="soft" role="status">Opening your games…</p></div>
+      {:else if route.page === 'review'}
         {#key route.id}
           <Review id={route.id} startPly={route.ply} />
         {/key}
@@ -106,6 +111,8 @@
       {:else if route.page === 'train'}
         {#if route.what === 'openings'}
           <OpeningReview />
+        {:else if route.what === 'stop'}
+          <PlayOrStop />
         {:else if route.what === 'free'}
           {#await import('./routes/FreePractice.svelte')}
             <div class="sheet"><p class="soft" role="status">Setting up the board…</p></div>
